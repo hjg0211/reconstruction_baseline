@@ -1,0 +1,619 @@
+POST /v1/messages/count_tokens?beta=true HTTP/1.1
+host: api.anthropic.com
+connection: keep-alive
+Accept: application/json
+X-Stainless-Retry-Count: 0
+X-Stainless-Lang: js
+X-Stainless-Package-Version: 0.70.0
+X-Stainless-OS: MacOS
+X-Stainless-Arch: arm64
+X-Stainless-Runtime: node
+X-Stainless-Runtime-Version: v24.2.0
+anthropic-dangerous-direct-browser-access: true
+anthropic-version: 2023-06-01
+x-api-key: [REDACTED]
+x-app: cli
+User-Agent: claude-cli/2.1.19 (external, cli)
+content-type: application/json
+anthropic-beta: claude-code-20250219,interleaved-thinking-2025-05-14,token-counting-2024-11-01
+accept-language: *
+sec-fetch-mode: cors
+accept-encoding: br, gzip, deflate
+content-length: 13220
+
+{
+  "messages": [
+    {
+      "content": "foo",
+      "role": "user"
+    }
+  ],
+  "model": "claude-sonnet-4-5-20250929",
+  "tools": [
+    {
+      "description": "Get language diagnostics from VS Code",
+      "input_schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "uri": {
+            "description": "Optional file URI to get diagnostics for. If not provided, gets diagnostics for all files.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "mcp__ide__getDiagnostics"
+    },
+    {
+      "description": "Execute python code in the Jupyter kernel for the current notebook file.\n    \n    All code will be executed in the current Jupyter kernel.\n    \n    Avoid declaring variables or modifying the state of the kernel unless the user\n    explicitly asks for it.\n    \n    Any code executed will persist across calls to this tool, unless the kernel\n    has been restarted.",
+      "input_schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "The code to be executed on the kernel.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__ide__executeCode"
+    },
+    {
+      "description": "Close the page",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_close"
+    },
+    {
+      "description": "Resize the browser window",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "height": {
+            "description": "Height of the browser window",
+            "type": "number"
+          },
+          "width": {
+            "description": "Width of the browser window",
+            "type": "number"
+          }
+        },
+        "required": [
+          "width",
+          "height"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_resize"
+    },
+    {
+      "description": "Returns all console messages",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "filename": {
+            "description": "Filename to save the console messages to. If not provided, messages are returned as text.",
+            "type": "string"
+          },
+          "level": {
+            "default": "info",
+            "description": "Level of the console messages to return. Each level includes the messages of more severe levels. Defaults to \"info\".",
+            "enum": [
+              "error",
+              "warning",
+              "info",
+              "debug"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "level"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_console_messages"
+    },
+    {
+      "description": "Handle a dialog",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "accept": {
+            "description": "Whether to accept the dialog.",
+            "type": "boolean"
+          },
+          "promptText": {
+            "description": "The text of the prompt in case of a prompt dialog.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "accept"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_handle_dialog"
+    },
+    {
+      "description": "Evaluate JavaScript expression on page or element",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "element": {
+            "description": "Human-readable element description used to obtain permission to interact with the element",
+            "type": "string"
+          },
+          "function": {
+            "description": "() => { /* code */ } or (element) => { /* code */ } when element is provided",
+            "type": "string"
+          },
+          "ref": {
+            "description": "Exact target element reference from the page snapshot",
+            "type": "string"
+          }
+        },
+        "required": [
+          "function"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_evaluate"
+    },
+    {
+      "description": "Upload one or multiple files",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "paths": {
+            "description": "The absolute paths to the files to upload. Can be single file or multiple files. If omitted, file chooser is cancelled.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_file_upload"
+    },
+    {
+      "description": "Fill multiple form fields",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "fields": {
+            "description": "Fields to fill in",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "description": "Human-readable field name",
+                  "type": "string"
+                },
+                "ref": {
+                  "description": "Exact target field reference from the page snapshot",
+                  "type": "string"
+                },
+                "type": {
+                  "description": "Type of the field",
+                  "enum": [
+                    "textbox",
+                    "checkbox",
+                    "radio",
+                    "combobox",
+                    "slider"
+                  ],
+                  "type": "string"
+                },
+                "value": {
+                  "description": "Value to fill in the field. If the field is a checkbox, the value should be `true` or `false`. If the field is a combobox, the value should be the text of the option.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "type",
+                "ref",
+                "value"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "fields"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_fill_form"
+    },
+    {
+      "description": "Install the browser specified in the config. Call this if you get an error about the browser not being installed.",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_install"
+    },
+    {
+      "description": "Press a key on the keyboard",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "description": "Name of the key to press or a character to generate, such as `ArrowLeft` or `a`",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_press_key"
+    },
+    {
+      "description": "Type text into editable element",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "element": {
+            "description": "Human-readable element description used to obtain permission to interact with the element",
+            "type": "string"
+          },
+          "ref": {
+            "description": "Exact target element reference from the page snapshot",
+            "type": "string"
+          },
+          "slowly": {
+            "description": "Whether to type one character at a time. Useful for triggering key handlers in the page. By default entire text is filled in at once.",
+            "type": "boolean"
+          },
+          "submit": {
+            "description": "Whether to submit entered text (press Enter after)",
+            "type": "boolean"
+          },
+          "text": {
+            "description": "Text to type into the element",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref",
+          "text"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_type"
+    },
+    {
+      "description": "Navigate to a URL",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "description": "The URL to navigate to",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_navigate"
+    },
+    {
+      "description": "Go back to the previous page in the history",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_navigate_back"
+    },
+    {
+      "description": "Returns all network requests since loading the page",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "filename": {
+            "description": "Filename to save the network requests to. If not provided, requests are returned as text.",
+            "type": "string"
+          },
+          "includeStatic": {
+            "default": false,
+            "description": "Whether to include successful static resources like images, fonts, scripts, etc. Defaults to false.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "includeStatic"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_network_requests"
+    },
+    {
+      "description": "Run Playwright code snippet",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "A JavaScript function containing Playwright code to execute. It will be invoked with a single argument, page, which you can use for any page interaction. For example: `async (page) => { await page.getByRole('button', { name: 'Submit' }).click(); return await page.title(); }`",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_run_code"
+    },
+    {
+      "description": "Take a screenshot of the current page. You can't perform actions based on the screenshot, use browser_snapshot for actions.",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "element": {
+            "description": "Human-readable element description used to obtain permission to screenshot the element. If not provided, the screenshot will be taken of viewport. If element is provided, ref must be provided too.",
+            "type": "string"
+          },
+          "filename": {
+            "description": "File name to save the screenshot to. Defaults to `page-{timestamp}.{png|jpeg}` if not specified. Prefer relative file names to stay within the output directory.",
+            "type": "string"
+          },
+          "fullPage": {
+            "description": "When true, takes a screenshot of the full scrollable page, instead of the currently visible viewport. Cannot be used with element screenshots.",
+            "type": "boolean"
+          },
+          "ref": {
+            "description": "Exact target element reference from the page snapshot. If not provided, the screenshot will be taken of viewport. If ref is provided, element must be provided too.",
+            "type": "string"
+          },
+          "type": {
+            "default": "png",
+            "description": "Image format for the screenshot. Default is png.",
+            "enum": [
+              "png",
+              "jpeg"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_take_screenshot"
+    },
+    {
+      "description": "Capture accessibility snapshot of the current page, this is better than screenshot",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "filename": {
+            "description": "Save snapshot to markdown file instead of returning it in the response.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_snapshot"
+    },
+    {
+      "description": "Perform click on a web page",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "button": {
+            "description": "Button to click, defaults to left",
+            "enum": [
+              "left",
+              "right",
+              "middle"
+            ],
+            "type": "string"
+          },
+          "doubleClick": {
+            "description": "Whether to perform a double click instead of a single click",
+            "type": "boolean"
+          },
+          "element": {
+            "description": "Human-readable element description used to obtain permission to interact with the element",
+            "type": "string"
+          },
+          "modifiers": {
+            "description": "Modifier keys to press",
+            "items": {
+              "enum": [
+                "Alt",
+                "Control",
+                "ControlOrMeta",
+                "Meta",
+                "Shift"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ref": {
+            "description": "Exact target element reference from the page snapshot",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_click"
+    },
+    {
+      "description": "Perform drag and drop between two elements",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "endElement": {
+            "description": "Human-readable target element description used to obtain the permission to interact with the element",
+            "type": "string"
+          },
+          "endRef": {
+            "description": "Exact target element reference from the page snapshot",
+            "type": "string"
+          },
+          "startElement": {
+            "description": "Human-readable source element description used to obtain the permission to interact with the element",
+            "type": "string"
+          },
+          "startRef": {
+            "description": "Exact source element reference from the page snapshot",
+            "type": "string"
+          }
+        },
+        "required": [
+          "startElement",
+          "startRef",
+          "endElement",
+          "endRef"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_drag"
+    },
+    {
+      "description": "Hover over element on page",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "element": {
+            "description": "Human-readable element description used to obtain permission to interact with the element",
+            "type": "string"
+          },
+          "ref": {
+            "description": "Exact target element reference from the page snapshot",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_hover"
+    },
+    {
+      "description": "Select an option in a dropdown",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "element": {
+            "description": "Human-readable element description used to obtain permission to interact with the element",
+            "type": "string"
+          },
+          "ref": {
+            "description": "Exact target element reference from the page snapshot",
+            "type": "string"
+          },
+          "values": {
+            "description": "Array of values to select in the dropdown. This can be a single value or multiple values.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "ref",
+          "values"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_select_option"
+    },
+    {
+      "description": "List, create, close, or select a browser tab.",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "Operation to perform",
+            "enum": [
+              "list",
+              "new",
+              "close",
+              "select"
+            ],
+            "type": "string"
+          },
+          "index": {
+            "description": "Tab index, used for close/select. If omitted for close, current tab is closed.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_tabs"
+    },
+    {
+      "description": "Wait for text to appear or disappear or a specified time to pass",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "description": "The text to wait for",
+            "type": "string"
+          },
+          "textGone": {
+            "description": "The text to wait for to disappear",
+            "type": "string"
+          },
+          "time": {
+            "description": "The time to wait in seconds",
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_wait_for"
+    }
+  ]
+}

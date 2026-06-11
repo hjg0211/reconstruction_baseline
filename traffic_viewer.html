@@ -1,0 +1,1413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LLM Traffic Pair Browser</title>
+  <style>
+    :root {
+      --bg: #f4efe7;
+      --panel: rgba(255, 252, 247, 0.9);
+      --panel-strong: #fffdf9;
+      --text: #1f2937;
+      --muted: #5f6b7a;
+      --border: rgba(71, 85, 105, 0.18);
+      --shadow: 0 18px 40px rgba(95, 81, 59, 0.12);
+      --text-accent: #0f766e;
+      --thinking-accent: #b45309;
+      --tool-accent: #1d4ed8;
+      --invalid-accent: #b91c1c;
+      --list-hover: rgba(17, 24, 39, 0.04);
+      --selected: rgba(29, 78, 216, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at top left, rgba(20, 184, 166, 0.16), transparent 28%),
+        radial-gradient(circle at top right, rgba(245, 158, 11, 0.12), transparent 24%),
+        linear-gradient(180deg, #f7f3ec 0%, #f2ece2 100%);
+    }
+
+    .shell {
+      width: min(1300px, calc(100vw - 32px));
+      margin: 28px auto;
+      display: grid;
+      gap: 20px;
+    }
+
+    .hero,
+    .panel {
+      background: var(--panel);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      box-shadow: var(--shadow);
+    }
+
+    .hero {
+      padding: 28px;
+    }
+
+    .hero h1 {
+      margin: 0 0 10px;
+      font-size: clamp(2rem, 4vw, 3.1rem);
+      line-height: 0.95;
+      letter-spacing: -0.04em;
+      font-family: Georgia, "Times New Roman", serif;
+      font-weight: 700;
+    }
+
+    .hero p {
+      margin: 0;
+      max-width: 880px;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(340px, 420px) minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    .panel {
+      padding: 20px;
+    }
+
+    .section-title {
+      margin: 0 0 10px;
+      font-size: 0.85rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .upload-box {
+      display: grid;
+      gap: 14px;
+      margin-bottom: 18px;
+      padding: 18px;
+      border: 1.5px dashed rgba(29, 78, 216, 0.28);
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.58);
+    }
+
+    input[type="file"] {
+      width: 100%;
+    }
+
+    .actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      border: 0;
+      border-radius: 999px;
+      padding: 12px 18px;
+      font: 600 0.95rem/1 "IBM Plex Sans", sans-serif;
+      cursor: pointer;
+      transition: transform 120ms ease;
+    }
+
+    button:hover {
+      transform: translateY(-1px);
+    }
+
+    button.primary {
+      background: #111827;
+      color: white;
+    }
+
+    button.secondary {
+      background: rgba(255, 255, 255, 0.88);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .status {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .response-list {
+      display: grid;
+      gap: 10px;
+      max-height: 68vh;
+      overflow: auto;
+      padding-right: 4px;
+    }
+
+    .response-item {
+      width: 100%;
+      text-align: left;
+      border: 1px solid var(--border);
+      border-left: 5px solid transparent;
+      border-radius: 16px;
+      background: var(--panel-strong);
+      padding: 14px 15px;
+      display: grid;
+      gap: 8px;
+    }
+
+    .response-item:hover {
+      background: var(--list-hover);
+    }
+
+    .response-item.selected {
+      background: var(--selected);
+      border-color: rgba(29, 78, 216, 0.22);
+    }
+
+    .response-item.valid {
+      border-left-color: var(--text-accent);
+    }
+
+    .response-item.invalid {
+      border-left-color: var(--invalid-accent);
+    }
+
+    .item-top {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: start;
+    }
+
+    .item-name {
+      font-weight: 700;
+      line-height: 1.35;
+      word-break: break-word;
+    }
+
+    .item-serial {
+      font-size: 1rem;
+      letter-spacing: 0.02em;
+    }
+
+    .item-time {
+      color: var(--muted);
+      font-size: 0.82rem;
+      white-space: nowrap;
+    }
+
+    .item-meta {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      display: inline-block;
+      border-radius: 999px;
+      padding: 5px 9px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      background: rgba(15, 23, 42, 0.06);
+    }
+
+    .badge.invalid {
+      background: rgba(185, 28, 28, 0.12);
+      color: var(--invalid-accent);
+    }
+
+    .snippet {
+      color: var(--muted);
+      font-size: 0.9rem;
+      line-height: 1.45;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      word-break: break-word;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .stat {
+      padding: 14px 16px;
+      border-radius: 18px;
+      background: var(--panel-strong);
+      border: 1px solid var(--border);
+    }
+
+    .stat .label {
+      display: block;
+      margin-bottom: 6px;
+      color: var(--muted);
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .stat .value {
+      display: block;
+      font-size: 1.15rem;
+      font-weight: 700;
+    }
+
+    .detail-empty,
+    .empty-list {
+      padding: 28px 20px;
+      border-radius: 18px;
+      border: 1px dashed var(--border);
+      color: var(--muted);
+      text-align: center;
+      background: rgba(255, 255, 255, 0.42);
+    }
+
+    .detail-head {
+      display: grid;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .detail-head h2 {
+      margin: 0;
+      font-size: 1.45rem;
+      line-height: 1.2;
+    }
+
+    .detail-subtitle {
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .detail-tabs {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+
+    .tab-button {
+      background: rgba(255, 255, 255, 0.88);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .tab-button.active {
+      background: #111827;
+      color: #fff;
+      border-color: #111827;
+    }
+
+    .cards {
+      display: grid;
+      gap: 14px;
+    }
+
+    .card {
+      background: var(--panel-strong);
+      border: 1px solid var(--border);
+      border-left: 6px solid transparent;
+      border-radius: 18px;
+      padding: 16px;
+    }
+
+    .card.text {
+      border-left-color: var(--text-accent);
+    }
+
+    .card.thinking {
+      border-left-color: var(--thinking-accent);
+    }
+
+    .card.toolcall {
+      border-left-color: var(--tool-accent);
+    }
+
+    .card.invalid {
+      border-left-color: var(--invalid-accent);
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: baseline;
+      margin-bottom: 10px;
+    }
+
+    .meta {
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    pre {
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font: 0.92rem/1.6 "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      color: var(--text);
+    }
+
+    .json-viewer,
+    .json-leaf {
+      font: 0.92rem/1.6 "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      word-break: break-word;
+    }
+
+    .compact-block {
+      display: grid;
+      gap: 8px;
+    }
+
+    .compact-toggle {
+      cursor: pointer;
+      user-select: none;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    .compact-toggle:hover {
+      color: var(--text);
+    }
+
+    .json-node {
+      margin-left: 16px;
+      padding-left: 12px;
+      border-left: 1px solid rgba(71, 85, 105, 0.16);
+    }
+
+    .json-summary {
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .json-key {
+      color: #0f766e;
+      font-weight: 700;
+    }
+
+    .json-type {
+      color: var(--muted);
+    }
+
+    .json-string {
+      color: #1d4ed8;
+    }
+
+    .json-number,
+    .json-boolean {
+      color: #b45309;
+    }
+
+    .json-null {
+      color: var(--muted);
+      font-style: italic;
+    }
+
+    @media (max-width: 980px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+
+      .response-list {
+        max-height: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <section class="hero">
+      <h1>LLM Traffic Pair Browser</h1>
+      <p>
+        Upload request and response traffic files together. Files are paired by the leading serial
+        number in the filename, such as <code>[123456]</code>. The response side keeps the current
+        stream parsing logic, the request side is shown as headers plus an expandable JSON/body
+        viewer, and a pair is treated as invalid if its response cannot be parsed.
+      </p>
+    </section>
+
+    <section class="workspace">
+      <aside class="panel">
+        <p class="section-title">Traffic Pairs</p>
+        <div class="upload-box">
+          <label for="fileInput">Upload request and response files</label>
+          <input id="fileInput" type="file" multiple accept=".txt,.log,.json,.ndjson,.sse,.text" />
+          <div class="actions">
+            <button id="clearButton" class="secondary" type="button">Clear All</button>
+          </div>
+          <p id="status" class="status">Waiting for files.</p>
+        </div>
+        <div id="responseList" class="response-list">
+          <div class="empty-list">No traffic pairs loaded yet.</div>
+        </div>
+      </aside>
+
+      <section class="panel">
+        <p class="section-title">Details</p>
+        <div id="stats" class="stats"></div>
+        <div id="detailView" class="detail-empty">Select a traffic pair from the list to inspect it.</div>
+      </section>
+    </section>
+  </main>
+
+  <script>
+    const state = {
+      entries: [],
+      selectedId: null,
+      activeTab: "response",
+    };
+
+    function safeJsonParse(value) {
+      try {
+        return JSON.parse(value);
+      } catch {
+        return null;
+      }
+    }
+
+    function splitSseEvents(raw) {
+      const normalized = raw.replace(/\r\n/g, "\n");
+      const chunks = normalized.split(/\n\n+/);
+      const events = [];
+
+      for (const chunk of chunks) {
+        const trimmed = chunk.trim();
+        if (!trimmed) continue;
+
+        const lines = trimmed.split("\n");
+        let eventName = null;
+        const dataLines = [];
+
+        for (const line of lines) {
+          if (line.startsWith("event:")) {
+            eventName = line.slice(6).trim();
+          } else if (line.startsWith("data:")) {
+            dataLines.push(line.slice(5).trim());
+          }
+        }
+
+        if (dataLines.length === 0) continue;
+        const dataText = dataLines.join("\n");
+        if (dataText === "[DONE]") continue;
+
+        const parsed = safeJsonParse(dataText);
+        if (!parsed) continue;
+
+        if (!parsed.type && eventName) {
+          parsed.type = eventName;
+        }
+
+        events.push(parsed);
+      }
+
+      return events;
+    }
+
+    function normalizeCandidateEvent(candidate) {
+      if (!candidate || typeof candidate !== "object") return [];
+
+      if (typeof candidate.type === "string") {
+        return [candidate];
+      }
+
+      if (
+        typeof candidate.event === "string" &&
+        candidate.data &&
+        typeof candidate.data === "object"
+      ) {
+        return [{ type: candidate.event, ...candidate.data }];
+      }
+
+      return [];
+    }
+
+    function extractJsonEvents(raw) {
+      const trimmed = raw.trim();
+      if (!trimmed) return [];
+
+      const whole = safeJsonParse(trimmed);
+      if (Array.isArray(whole)) {
+        return whole.flatMap(normalizeCandidateEvent).filter(Boolean);
+      }
+      if (whole && typeof whole === "object") {
+        return normalizeCandidateEvent(whole).filter(Boolean);
+      }
+
+      const events = [];
+      for (const line of raw.split(/\r?\n/)) {
+        const parsed = safeJsonParse(line.trim());
+        if (!parsed) continue;
+        events.push(...normalizeCandidateEvent(parsed).filter(Boolean));
+      }
+      return events;
+    }
+
+    function parseInputToEvents(raw) {
+      if (raw.includes("event:") && raw.includes("data:")) {
+        const sseEvents = splitSseEvents(raw);
+        if (sseEvents.length > 0) return sseEvents;
+      }
+      return extractJsonEvents(raw);
+    }
+
+    function createBlockFromStart(contentBlock) {
+      switch (contentBlock.type) {
+        case "text":
+          return { ...contentBlock, text: "" };
+        case "thinking":
+          return { ...contentBlock, thinking: "", signature: "" };
+        case "tool_use":
+          return { ...contentBlock, input: "" };
+        case "server_tool_use":
+          return { ...contentBlock, input: "" };
+        case "connector_text":
+          return { ...contentBlock, connector_text: "", signature: "" };
+        default:
+          return { ...contentBlock };
+      }
+    }
+
+    function applyDelta(block, delta) {
+      if (!block || !delta) return;
+
+      switch (delta.type) {
+        case "text_delta":
+          if (block.type === "text") block.text += delta.text || "";
+          break;
+        case "thinking_delta":
+          if (block.type === "thinking") block.thinking += delta.thinking || "";
+          break;
+        case "signature_delta":
+          if (block.type === "thinking" || block.type === "connector_text") {
+            block.signature = delta.signature || "";
+          }
+          break;
+        case "input_json_delta":
+          if (block.type === "tool_use" || block.type === "server_tool_use") {
+            block.input += delta.partial_json || "";
+          }
+          break;
+        case "connector_text_delta":
+          if (block.type === "connector_text") {
+            block.connector_text += delta.connector_text || "";
+          }
+          break;
+      }
+    }
+
+    function cloneBlock(block) {
+      return JSON.parse(JSON.stringify(block));
+    }
+
+    function parseMaybeJson(value) {
+      if (typeof value !== "string") return value;
+      const trimmed = value.trim();
+      if (!trimmed) return null;
+      return safeJsonParse(trimmed) || value;
+    }
+
+    function parseAnthropicStream(raw) {
+      const events = parseInputToEvents(raw);
+      const contentBlocks = [];
+      const finalizedBlocks = [];
+
+      let partialMessage = null;
+      let usage = null;
+      let stopReason = null;
+
+      for (const event of events) {
+        switch (event.type) {
+          case "message_start":
+            partialMessage = event.message || {};
+            if (partialMessage && partialMessage.usage) {
+              usage = partialMessage.usage;
+            }
+            break;
+          case "content_block_start":
+            if (
+              typeof event.index === "number" &&
+              event.content_block &&
+              typeof event.content_block === "object"
+            ) {
+              contentBlocks[event.index] = createBlockFromStart(event.content_block);
+            }
+            break;
+          case "content_block_delta":
+            if (typeof event.index === "number") {
+              applyDelta(contentBlocks[event.index], event.delta);
+            }
+            break;
+          case "content_block_stop":
+            if (typeof event.index === "number" && contentBlocks[event.index]) {
+              finalizedBlocks.push({
+                index: event.index,
+                block: cloneBlock(contentBlocks[event.index]),
+              });
+            }
+            break;
+          case "message_delta":
+            if (event.usage) {
+              usage = event.usage;
+            }
+            if (event.delta && "stop_reason" in event.delta) {
+              stopReason = event.delta.stop_reason;
+            }
+            break;
+        }
+      }
+
+      const text = [];
+      const thinking = [];
+      const toolUses = [];
+      const serverToolUses = [];
+      const otherBlocks = [];
+
+      for (const { index, block } of finalizedBlocks) {
+        switch (block.type) {
+          case "text":
+            text.push(block.text || "");
+            break;
+          case "thinking":
+            thinking.push(block.thinking || "");
+            break;
+          case "tool_use":
+            toolUses.push({
+              index,
+              id: block.id,
+              name: block.name,
+              input: parseMaybeJson(block.input),
+              rawInput: block.input,
+            });
+            break;
+          case "server_tool_use":
+            serverToolUses.push({
+              index,
+              id: block.id,
+              name: block.name,
+              input: parseMaybeJson(block.input),
+              rawInput: block.input,
+            });
+            break;
+          default:
+            otherBlocks.push({ index, block });
+            break;
+        }
+      }
+
+      return {
+        metadata: partialMessage || {},
+        usage,
+        stopReason,
+        text,
+        textCombined: text.join(""),
+        thinking,
+        thinkingCombined: thinking.join(""),
+        toolUses,
+        serverToolUses,
+        otherBlocks,
+        finalizedBlocks,
+        events,
+      };
+    }
+
+    function escapeHtml(value) {
+      return String(value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function normalizeWhitespace(value) {
+      return String(value || "").replace(/\s+/g, " ").trim();
+    }
+
+    function previewText(value, max = 220) {
+      const text = normalizeWhitespace(value);
+      if (text.length <= max) return text;
+      return text.slice(0, max) + "...";
+    }
+
+    function getSerialNumber(name) {
+      const match = String(name || "").match(/^\[(\d+)\]/);
+      return match ? match[1] : null;
+    }
+
+    function detectTrafficRole(name, raw) {
+      const lowerName = String(name || "").toLowerCase();
+      if (lowerName.includes("request")) return "request";
+      if (lowerName.includes("response")) return "response";
+
+      const trimmed = String(raw || "").trimStart();
+      if (/^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+\S+\s+HTTP\/\d/i.test(trimmed)) {
+        return "request";
+      }
+      if (/^HTTP\/\d/i.test(trimmed)) return "response";
+      if (trimmed.includes("event:") && trimmed.includes("data:")) return "response";
+      return "unknown";
+    }
+
+    function parseTimestampValue(value) {
+      if (value == null) return null;
+
+      if (typeof value === "number" && Number.isFinite(value)) {
+        const ms = value > 1e12 ? value : value * 1000;
+        const date = new Date(ms);
+        return Number.isNaN(date.getTime()) ? null : date;
+      }
+
+      if (typeof value === "string") {
+        const direct = new Date(value);
+        if (!Number.isNaN(direct.getTime())) return direct;
+
+        if (/^\d+$/.test(value.trim())) {
+          return parseTimestampValue(Number(value.trim()));
+        }
+      }
+
+      return null;
+    }
+
+    function detectTimestamp(parsed, raw, file) {
+      const candidates = [];
+      const metadata = parsed.metadata || {};
+
+      const metadataKeys = [
+        "timestamp",
+        "created_at",
+        "createdAt",
+        "time",
+        "date",
+      ];
+
+      for (const key of metadataKeys) {
+        const date = parseTimestampValue(metadata[key]);
+        if (date) candidates.push(date);
+      }
+
+      for (const event of parsed.events || []) {
+        const eventKeys = ["timestamp", "created_at", "createdAt", "time", "date"];
+        for (const key of eventKeys) {
+          const date = parseTimestampValue(event[key]);
+          if (date) {
+            candidates.push(date);
+            break;
+          }
+        }
+
+        if (event.message && typeof event.message === "object") {
+          for (const key of metadataKeys) {
+            const date = parseTimestampValue(event.message[key]);
+            if (date) {
+              candidates.push(date);
+              break;
+            }
+          }
+        }
+      }
+
+      const rawMatches = raw.match(
+        /\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\b|\b\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\b/g,
+      );
+      if (rawMatches) {
+        for (const match of rawMatches.slice(0, 5)) {
+          const date = parseTimestampValue(match.replace(" ", "T"));
+          if (date) candidates.push(date);
+        }
+      }
+
+      if (candidates.length > 0) {
+        candidates.sort((a, b) => a.getTime() - b.getTime());
+        return candidates[0];
+      }
+
+      return new Date(file.lastModified || Date.now());
+    }
+
+    function buildClassifiedItems(parsed) {
+      const items = [];
+
+      for (const { index, block } of parsed.finalizedBlocks) {
+        if (block.type === "text") {
+          items.push({
+            classification: "text",
+            title: "Assistant Text",
+            meta: `block ${index}`,
+            body: block.text || "",
+          });
+        } else if (block.type === "thinking") {
+          items.push({
+            classification: "thinking",
+            title: "Model Thinking",
+            meta: `block ${index}`,
+            body: block.thinking || "",
+          });
+        } else if (block.type === "tool_use" || block.type === "server_tool_use") {
+          const parsedInput = parseMaybeJson(block.input);
+          items.push({
+            classification: "toolcall",
+            title: block.name || "Tool Call",
+            meta: `${block.type} • block ${index}${block.id ? ` • ${block.id}` : ""}`,
+            body:
+              typeof parsedInput === "string"
+                ? parsedInput
+                : JSON.stringify(parsedInput, null, 2),
+          });
+        }
+      }
+
+      return items;
+    }
+
+    function parseRequestData(raw) {
+      const normalized = String(raw || "").replace(/\r\n/g, "\n");
+      const directJson = safeJsonParse(normalized.trim());
+      if (directJson && typeof directJson === "object") {
+        return {
+          requestLine: null,
+          headers: [],
+          bodyRaw: normalized,
+          bodyJson: directJson,
+        };
+      }
+
+      const sections = normalized.split("\n\n");
+      const headerText = sections.shift() || "";
+      const bodyRaw = sections.join("\n\n");
+      const headerLines = headerText.split("\n").filter(Boolean);
+
+      let requestLine = null;
+      const headers = [];
+
+      if (headerLines.length > 0) {
+        if (!headerLines[0].includes(":")) {
+          requestLine = headerLines.shift();
+        }
+
+        for (const line of headerLines) {
+          const separatorIndex = line.indexOf(":");
+          if (separatorIndex === -1) {
+            headers.push({ name: line.trim(), value: "" });
+            continue;
+          }
+          headers.push({
+            name: line.slice(0, separatorIndex).trim(),
+            value: line.slice(separatorIndex + 1).trim(),
+          });
+        }
+      }
+
+      return {
+        requestLine,
+        headers,
+        bodyRaw,
+        bodyJson: safeJsonParse(bodyRaw.trim()),
+      };
+    }
+
+    function createResponsePart(file, raw) {
+      try {
+        const parsed = parseAnthropicStream(raw);
+        const items = buildClassifiedItems(parsed);
+        const hasUsableContent = parsed.events.length > 0 && items.length > 0;
+        const timestamp = detectTimestamp(parsed, raw, file);
+
+        return {
+          name: file.name,
+          raw,
+          valid: hasUsableContent,
+          parsed,
+          items,
+          timestamp,
+          sortTime: timestamp.getTime(),
+          preview: hasUsableContent
+            ? previewText(
+                parsed.textCombined ||
+                  parsed.thinkingCombined ||
+                  items.map(item => item.body).join(" "),
+              )
+            : previewText(raw),
+        };
+      } catch (error) {
+        const fallbackTime = new Date(file.lastModified || Date.now());
+        return {
+          name: file.name,
+          raw,
+          valid: false,
+          parsed: null,
+          items: [],
+          timestamp: fallbackTime,
+          sortTime: fallbackTime.getTime(),
+          preview: previewText(raw),
+          error: error.message,
+        };
+      }
+    }
+
+    function createRequestPart(file, raw) {
+      const timestamp = new Date(file.lastModified || Date.now());
+      const request = parseRequestData(raw);
+      return {
+        name: file.name,
+        raw,
+        request,
+        timestamp,
+        sortTime: timestamp.getTime(),
+        preview: previewText(
+          request.requestLine ||
+            (request.bodyJson ? JSON.stringify(request.bodyJson) : request.bodyRaw || raw),
+        ),
+      };
+    }
+
+    function createPartialEntry(file, raw) {
+      const serial = getSerialNumber(file.name);
+      const role = detectTrafficRole(file.name, raw);
+
+      if (!serial || role === "unknown") {
+        return {
+          serial: serial || "unmatched",
+          role,
+          file,
+          raw,
+          ignored: true,
+        };
+      }
+
+      return {
+        serial,
+        role,
+        part: role === "response" ? createResponsePart(file, raw) : createRequestPart(file, raw),
+      };
+    }
+
+    function mergeEntries(partials, previousEntries = []) {
+      const grouped = new Map();
+      const previousIds = new Map(previousEntries.map(entry => [entry.serial, entry.id]));
+
+      for (const partial of partials) {
+        if (partial.ignored) continue;
+
+        if (!grouped.has(partial.serial)) {
+          grouped.set(partial.serial, {
+            id: previousIds.get(partial.serial) || crypto.randomUUID(),
+            serial: partial.serial,
+            request: null,
+            response: null,
+          });
+        }
+
+        const entry = grouped.get(partial.serial);
+        if (!entry[partial.role]) {
+          entry[partial.role] = partial.part;
+          continue;
+        }
+
+        const existingTime = entry[partial.role].sortTime || 0;
+        const incomingTime = partial.part.sortTime || 0;
+        if (incomingTime < existingTime) {
+          entry[partial.role] = partial.part;
+        }
+      }
+
+      return Array.from(grouped.values())
+        .map(entry => {
+          const timestamp =
+            entry.response?.timestamp ||
+            entry.request?.timestamp ||
+            new Date();
+          const valid = Boolean(entry.request && entry.response && entry.response.valid);
+          const previewSource =
+            entry.response?.valid
+              ? entry.response.parsed.textCombined ||
+                entry.response.parsed.thinkingCombined ||
+                entry.response.items.map(item => item.body).join(" ")
+              : entry.request?.preview || entry.response?.preview || "";
+
+          return {
+            ...entry,
+            timestamp,
+            sortTime: timestamp.getTime(),
+            valid,
+            preview: previewText(previewSource),
+          };
+        })
+        .sort((a, b) => a.sortTime - b.sortTime || a.serial.localeCompare(b.serial));
+    }
+
+    function formatTimestamp(date) {
+      return new Intl.DateTimeFormat(undefined, {
+        year: "numeric",
+        month: "short",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      }).format(date);
+    }
+
+    function renderStats() {
+      const stats = document.getElementById("stats");
+      const entry = state.entries.find(item => item.id === state.selectedId);
+      if (!entry) {
+        stats.innerHTML = "";
+        return;
+      }
+
+      const statItems = entry.valid
+        ? [
+            ["Status", "Valid"],
+            ["Serial", entry.serial],
+            ["Timestamp", formatTimestamp(entry.timestamp)],
+            ["Events", String(entry.response.parsed.events.length)],
+            ["Blocks", String(entry.response.parsed.finalizedBlocks.length)],
+            ["Text", String(entry.response.items.filter(item => item.classification === "text").length)],
+            ["Toolcall", String(entry.response.items.filter(item => item.classification === "toolcall").length)],
+            ["Thinking", String(entry.response.items.filter(item => item.classification === "thinking").length)],
+          ]
+        : [
+            ["Status", "Invalid"],
+            ["Serial", entry.serial],
+            ["Timestamp", formatTimestamp(entry.timestamp)],
+            ["Request", entry.request ? "present" : "missing"],
+            ["Response", entry.response ? "present" : "missing"],
+          ];
+
+      stats.innerHTML = statItems
+        .map(
+          ([label, value]) => `
+            <div class="stat">
+              <span class="label">${escapeHtml(label)}</span>
+              <span class="value">${escapeHtml(value)}</span>
+            </div>
+          `,
+        )
+        .join("");
+    }
+
+    function renderList() {
+      const list = document.getElementById("responseList");
+      if (state.entries.length === 0) {
+        list.innerHTML = '<div class="empty-list">No traffic pairs loaded yet.</div>';
+        return;
+      }
+
+      list.innerHTML = state.entries
+        .map(
+          entry => `
+            <button class="response-item ${entry.valid ? "valid" : "invalid"} ${
+              entry.id === state.selectedId ? "selected" : ""
+            }" type="button" data-id="${entry.id}">
+              <div class="item-top">
+                <div class="item-name item-serial">[${escapeHtml(entry.serial)}]</div>
+                <div class="item-time">${escapeHtml(formatTimestamp(entry.timestamp))}</div>
+              </div>
+              <div class="item-meta">
+                <span class="badge ${entry.valid ? "" : "invalid"}">
+                  ${entry.valid ? "valid" : "invalid"}
+                </span>
+                ${
+                  entry.request
+                    ? `<span class="badge">request</span>`
+                    : `<span class="badge invalid">missing request</span>`
+                }
+                ${
+                  entry.response
+                    ? `<span class="badge ${entry.response.valid ? "" : "invalid"}">response</span>`
+                    : `<span class="badge invalid">missing response</span>`
+                }
+                ${
+                  entry.response?.valid
+                    ? `<span class="badge">${escapeHtml(entry.response.parsed.metadata.model || "unknown model")}</span>`
+                    : ""
+                }
+              </div>
+              <div class="meta">
+                ${escapeHtml(entry.request?.name || "no request file")} / ${escapeHtml(entry.response?.name || "no response file")}
+              </div>
+              <div class="snippet">${escapeHtml(entry.preview || "(empty)")}</div>
+            </button>
+          `,
+        )
+        .join("");
+    }
+
+    function formatJsonLeaf(value) {
+      if (typeof value === "string") {
+        return `<span class="json-string">"${escapeHtml(value)}"</span>`;
+      }
+      if (typeof value === "number") {
+        return `<span class="json-number">${escapeHtml(String(value))}</span>`;
+      }
+      if (typeof value === "boolean") {
+        return `<span class="json-boolean">${escapeHtml(String(value))}</span>`;
+      }
+      if (value === null) {
+        return '<span class="json-null">null</span>';
+      }
+      return `<span>${escapeHtml(String(value))}</span>`;
+    }
+
+    function renderJsonValue(value, key = null) {
+      if (value === null || typeof value !== "object") {
+        return `
+          <div class="json-leaf">
+            ${key !== null ? `<span class="json-key">${escapeHtml(String(key))}</span>: ` : ""}
+            ${formatJsonLeaf(value)}
+          </div>
+        `;
+      }
+
+      const entries = Array.isArray(value)
+        ? value.map((item, index) => [index, item])
+        : Object.entries(value);
+
+      const typeLabel = Array.isArray(value)
+        ? `array(${entries.length})`
+        : `object(${entries.length})`;
+
+      return `
+        <details class="json-node" open>
+          <summary class="json-summary">
+            ${key !== null ? `<span class="json-key">${escapeHtml(String(key))}</span>: ` : ""}
+            <span class="json-type">${escapeHtml(typeLabel)}</span>
+          </summary>
+          ${entries.map(([childKey, childValue]) => renderJsonValue(childValue, childKey)).join("")}
+        </details>
+      `;
+    }
+
+    function renderRequestPanel(entry) {
+      if (!entry.request) {
+        return `
+          <div class="cards">
+            <article class="card invalid">
+              <div class="card-header">
+                <span class="badge invalid">missing</span>
+                <span class="meta">No request file found for this serial.</span>
+              </div>
+            </article>
+          </div>
+        `;
+      }
+
+      const { request } = entry.request;
+      const headerMarkup = request.headers.length > 0
+        ? request.headers
+            .map(
+              header => `
+                <div class="json-leaf">
+                  <span class="json-key">${escapeHtml(header.name)}</span>: ${escapeHtml(header.value)}
+                </div>
+              `,
+            )
+            .join("")
+        : '<div class="meta">No parsed headers.</div>';
+
+      const bodyMarkup = request.bodyJson && typeof request.bodyJson === "object"
+        ? `<div class="json-viewer">${renderJsonValue(request.bodyJson)}</div>`
+        : `<pre>${escapeHtml(request.bodyRaw || entry.request.raw || "")}</pre>`;
+
+      return `
+        <div class="cards">
+          <article class="card text">
+            <div class="card-header">
+              <span class="badge">request</span>
+              <span class="meta">${escapeHtml(entry.request.name)}</span>
+            </div>
+            <div class="meta" style="margin-bottom: 10px;">${escapeHtml(request.requestLine || "Request line not detected")}</div>
+            <details class="compact-block">
+              <summary class="compact-toggle">Headers (${request.headers.length})</summary>
+              <div class="json-viewer">${headerMarkup}</div>
+            </details>
+          </article>
+          <article class="card text">
+            <div class="card-header">
+              <span class="badge">body</span>
+              <span class="meta">${escapeHtml(formatTimestamp(entry.request.timestamp))}</span>
+            </div>
+            ${bodyMarkup}
+          </article>
+        </div>
+      `;
+    }
+
+    function renderResponsePanel(entry) {
+      if (!entry.response) {
+        return `
+          <div class="cards">
+            <article class="card invalid">
+              <div class="card-header">
+                <span class="badge invalid">missing</span>
+                <span class="meta">No response file found for this serial.</span>
+              </div>
+            </article>
+          </div>
+        `;
+      }
+
+      if (!entry.response.valid) {
+        return `
+          <div class="cards">
+            <article class="card invalid">
+              <div class="card-header">
+                <span class="badge invalid">invalid</span>
+                <span class="meta">${escapeHtml(formatTimestamp(entry.response.timestamp))}</span>
+              </div>
+              <div class="meta" style="margin-bottom: 10px;">
+                Invalid response. Showing raw data preview${entry.response.error ? ` (${escapeHtml(entry.response.error)})` : ""}.
+              </div>
+              <pre>${escapeHtml(entry.response.raw)}</pre>
+            </article>
+          </div>
+        `;
+      }
+
+      const cards = entry.response.items.length > 0
+        ? entry.response.items
+            .map(
+              item => `
+                <article class="card ${item.classification}">
+                  <div class="card-header">
+                    <span class="badge">${escapeHtml(item.classification)}</span>
+                    <span class="meta">${escapeHtml(item.meta)}</span>
+                  </div>
+                  <div class="meta" style="margin-bottom: 10px;">${escapeHtml(item.title)}</div>
+                  <pre>${escapeHtml(item.body || "")}</pre>
+                </article>
+              `,
+            )
+            .join("")
+        : `
+            <article class="card invalid">
+              <div class="card-header">
+                <span class="badge invalid">no blocks</span>
+                <span class="meta">${escapeHtml(formatTimestamp(entry.response.timestamp))}</span>
+              </div>
+              <pre>${escapeHtml(entry.response.raw)}</pre>
+            </article>
+          `;
+
+      return `<div class="cards">${cards}</div>`;
+    }
+
+    function renderDetail() {
+      const detail = document.getElementById("detailView");
+      const entry = state.entries.find(item => item.id === state.selectedId);
+
+      if (!entry) {
+        detail.className = "detail-empty";
+        detail.innerHTML = "Select a traffic pair from the list to inspect it.";
+        return;
+      }
+
+      detail.className = "";
+      detail.innerHTML = `
+        <div class="detail-head">
+          <h2>[${escapeHtml(entry.serial)}]</h2>
+          <div class="detail-subtitle">
+            ${entry.response?.valid
+              ? `${escapeHtml(entry.response.parsed.metadata.model || "unknown model")} • stop reason: ${escapeHtml(entry.response.parsed.stopReason || "unknown")} •`
+              : `${escapeHtml(entry.valid ? "valid" : "invalid")} pair •`
+            }
+            ${escapeHtml(formatTimestamp(entry.timestamp))}
+          </div>
+        </div>
+        <div class="detail-tabs">
+          <button class="tab-button ${state.activeTab === "request" ? "active" : ""}" type="button" data-tab="request">
+            Request
+          </button>
+          <button class="tab-button ${state.activeTab === "response" ? "active" : ""}" type="button" data-tab="response">
+            Response
+          </button>
+        </div>
+        ${state.activeTab === "request" ? renderRequestPanel(entry) : renderResponsePanel(entry)}
+      `;
+    }
+
+    function syncView() {
+      renderList();
+      renderStats();
+      renderDetail();
+    }
+
+    function setStatus(message) {
+      document.getElementById("status").textContent = message;
+    }
+
+    async function handleFiles(event) {
+      const files = Array.from(event.target.files || []);
+      if (files.length === 0) return;
+
+      const partials = await Promise.all(
+        files.map(async file => createPartialEntry(file, await file.text())),
+      );
+
+      state.entries = mergeEntries(
+        state.entries
+          .flatMap(entry => {
+            const parts = [];
+            if (entry.request) parts.push({ serial: entry.serial, role: "request", part: entry.request });
+            if (entry.response) parts.push({ serial: entry.serial, role: "response", part: entry.response });
+            return parts;
+          })
+          .concat(partials),
+        state.entries,
+      );
+
+      if (!state.entries.some(entry => entry.id === state.selectedId)) {
+        state.selectedId = state.entries[0]?.id || null;
+      }
+
+      if (!state.selectedId && state.entries.length > 0) {
+        state.selectedId = state.entries[0].id;
+      }
+
+      setStatus(`Loaded ${files.length} file(s). ${state.entries.length} total traffic pair(s).`);
+      syncView();
+      event.target.value = "";
+    }
+
+    function handleListClick(event) {
+      const button = event.target.closest("[data-id]");
+      if (!button) return;
+      state.selectedId = button.dataset.id;
+      syncView();
+    }
+
+    function handleDetailClick(event) {
+      const button = event.target.closest("[data-tab]");
+      if (!button) return;
+      state.activeTab = button.dataset.tab;
+      renderDetail();
+    }
+
+    function clearAll() {
+      state.entries = [];
+      state.selectedId = null;
+      state.activeTab = "response";
+      document.getElementById("fileInput").value = "";
+      setStatus("Waiting for files.");
+      syncView();
+    }
+
+    document.getElementById("fileInput").addEventListener("change", handleFiles);
+    document.getElementById("responseList").addEventListener("click", handleListClick);
+    document.getElementById("detailView").addEventListener("click", handleDetailClick);
+    document.getElementById("clearButton").addEventListener("click", clearAll);
+  </script>
+</body>
+</html>

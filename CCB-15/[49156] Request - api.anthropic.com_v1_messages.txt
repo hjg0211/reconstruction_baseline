@@ -1,0 +1,58 @@
+POST /v1/messages?beta=true HTTP/1.1
+host: api.anthropic.com
+connection: keep-alive
+Accept: application/json
+X-Stainless-Retry-Count: 0
+X-Stainless-Timeout: 600
+X-Stainless-Lang: js
+X-Stainless-Package-Version: 0.70.0
+X-Stainless-OS: MacOS
+X-Stainless-Arch: arm64
+X-Stainless-Runtime: node
+X-Stainless-Runtime-Version: v24.2.0
+anthropic-dangerous-direct-browser-access: true
+anthropic-version: 2023-06-01
+x-api-key: [REDACTED]
+x-app: cli
+User-Agent: claude-cli/2.1.19 (external, cli)
+content-type: application/json
+anthropic-beta: interleaved-thinking-2025-05-14
+accept-language: *
+sec-fetch-mode: cors
+accept-encoding: br, gzip, deflate
+content-length: 5865
+
+{
+  "max_tokens": 32000,
+  "messages": [
+    {
+      "content": [
+        {
+          "text": "Command: cd /Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend && uv run pytest tests/ -v -k \"diagnose\" -s 2>&1 | head -200\nOutput: ============================= test session starts ==============================\nplatform darwin -- Python 3.13.9, pytest-9.0.2, pluggy-1.6.0 -- /Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/.venv/bin/python3\ncachedir: .pytest_cache\nrootdir: /Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/tests\nconfigfile: pytest.ini\nplugins: mock-3.15.1, anyio-4.9.0, asyncio-1.3.0\nasyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function\ncollecting ... collected 44 items / 35 deselected / 9 selected\n\ntests/test_ai_generator.py::TestAIGeneratorDiagnostics::test_diagnose_api_key_invalid FAILED\ntests/test_ai_generator.py::TestAIGeneratorDiagnostics::test_diagnose_api_rate_limit FAILED\ntests/test_ai_generator.py::TestAIGeneratorDiagnostics::test_diagnose_tool_execution_failure DIAGNOSTIC: Result after tool error: I encountered an error searching the content.\nPASSED\ntests/test_api.py::TestAPIDiagnostics::test_diagnose_500_error_details DIAGNOSTIC: Error type 'database' -> Status 500\nDIAGNOSTIC: Response detail: ChromaDB connection failed\nDIAGNOSTIC: Error type 'api_key' -> Status 500\nDIAGNOSTIC: Response detail: Anthropic API key invalid\nDIAGNOSTIC: Error type 'search' -> Status 500\nDIAGNOSTIC: Response detail: No course found\nDIAGNOSTIC: Error type 'tool' -> Status 500\nDIAGNOSTIC: Response detail: Tool 'search_course_content' not found\nPASSED\ntests/test_rag_system.py::TestRAGSystemDiagnostics::test_diagnose_empty_database_query DIAGNOSTIC: Database has 0 courses\nDIAGNOSTIC: Answer: I couldn't find any relevant content.\nDIAGNOSTIC: Sources: []\nPASSED\ntests/test_rag_system.py::TestRAGSystemDiagnostics::test_diagnose_ai_generator_exception DIAGNOSTIC: Exception propagated: API connection failed\nPASSED\ntests/test_search_tools.py::TestSearchToolsDiagnostics::test_diagnose_tool_error_propagation DIAGNOSTIC: Tool result with error: ChromaDB connection failed\nPASSED\ntests/test_search_tools.py::TestSearchToolsDiagnostics::test_diagnose_sources_tracking DIAGNOSTIC: Tool result: [Introduction to Testing - Lesson 0]\nTest content 1 from Introduction to Testing\n\n[Introduction to T...\nDIAGNOSTIC: Sources tracked: ['Introduction to Testing - Lesson 0', 'Introduction to Testing - Lesson 1']\nDIAGNOSTIC: Source links tracked: ['https://example.com/lesson', 'https://example.com/lesson']\nPASSED\ntests/test_vector_store.py::TestVectorStoreDiagnostics::test_diagnose_empty_collections DIAGNOSTIC: Found 0 courses in catalog\nDIAGNOSTIC: Search returned 0 results\nDIAGNOSTIC: Search error: None\nPASSED\n\n=================================== FAILURES ===================================\n___________ TestAIGeneratorDiagnostics.test_diagnose_api_key_invalid ___________\ntests/test_ai_generator.py:126: in test_diagnose_api_key_invalid\n    mock_client.messages.create.side_effect = AuthenticationError(\"Invalid API key\")\n                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE   TypeError: APIStatusError.__init__() missing 2 required keyword-only arguments: 'response' and 'body'\n___________ TestAIGeneratorDiagnostics.test_diagnose_api_rate_limit ____________\ntests/test_ai_generator.py:144: in test_diagnose_api_rate_limit\n    mock_client.messages.create.side_effect = RateLimitError(\"Rate limit exceeded\")\n                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE   TypeError: APIStatusError.__init__() missing 2 required keyword-only arguments: 'response' and 'body'\n=========================== short test summary info ============================\nFAILED tests/test_ai_generator.py::TestAIGeneratorDiagnostics::test_diagnose_api_key_invalid - TypeError: APIStatusError.__init__() missing 2 required keyword-only arguments: 'response' and 'body'\nFAILED tests/test_ai_generator.py::TestAIGeneratorDiagnostics::test_diagnose_api_rate_limit - TypeError: APIStatusError.__init__() missing 2 required keyword-only arguments: 'response' and 'body'\n============ 2 failed, 7 passed, 35 deselected, 2 warnings in 2.57s ============\n\n",
+          "type": "text"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "metadata": {
+    "user_id": "[REDACTED]"
+  },
+  "model": "claude-haiku-4-5-20251001",
+  "stream": true,
+  "system": [
+    {
+      "text": "x-anthropic-billing-header: cc_version=2.1.19.0c9; cc_entrypoint=cli",
+      "type": "text"
+    },
+    {
+      "text": "You are Claude Code, Anthropic's official CLI for Claude.",
+      "type": "text"
+    },
+    {
+      "text": "Extract any file paths that this command reads or modifies. For commands like \"git diff\" and \"cat\", include the paths of files being shown. Use paths verbatim -- don't add any slashes or try to resolve them. Do not try to infer paths that were not explicitly listed in the command output.\n\nIMPORTANT: Commands that do not display the contents of the files should not return any filepaths. For eg. \"ls\", pwd\", \"find\". Even more complicated commands that don't display the contents should not be considered: eg \"find . -type f -exec ls -la {} + | sort -k5 -nr | head -5\"\n\nFirst, determine if the command displays the contents of the files. If it does, then <is_displaying_contents> tag should be true. If it does not, then <is_displaying_contents> tag should be false.\n\nFormat your response as:\n<is_displaying_contents>\ntrue\n</is_displaying_contents>\n\n<filepaths>\npath/to/file1\npath/to/file2\n</filepaths>\n\nIf no files are read or modified, return empty filepaths tags:\n<filepaths>\n</filepaths>\n\nDo not include any other text in your response.",
+      "type": "text"
+    }
+  ],
+  "tools": []
+}

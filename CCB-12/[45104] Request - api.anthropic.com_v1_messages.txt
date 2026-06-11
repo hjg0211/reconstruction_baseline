@@ -1,0 +1,38 @@
+POST /v1/messages?beta=true HTTP/1.1
+host: api.anthropic.com
+connection: keep-alive
+Accept: application/json
+X-Stainless-Retry-Count: 0
+X-Stainless-Timeout: 600
+X-Stainless-Lang: js
+X-Stainless-Package-Version: 0.70.0
+X-Stainless-OS: MacOS
+X-Stainless-Arch: arm64
+X-Stainless-Runtime: node
+X-Stainless-Runtime-Version: v24.2.0
+anthropic-dangerous-direct-browser-access: true
+anthropic-version: 2023-06-01
+x-api-key: [REDACTED]
+x-app: cli
+User-Agent: claude-cli/2.1.19 (external, cli)
+content-type: application/json
+anthropic-beta: interleaved-thinking-2025-05-14
+accept-language: *
+sec-fetch-mode: cors
+accept-encoding: br, gzip, deflate
+content-length: 299
+
+{
+  "max_tokens": 1,
+  "messages": [
+    {
+      "content": "test",
+      "role": "user"
+    }
+  ],
+  "metadata": {
+    "user_id": "[REDACTED]"
+  },
+  "model": "claude-haiku-4-5-20251001",
+  "temperature": 1
+}

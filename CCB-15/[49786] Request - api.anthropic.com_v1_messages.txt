@@ -1,0 +1,58 @@
+POST /v1/messages?beta=true HTTP/1.1
+host: api.anthropic.com
+connection: keep-alive
+Accept: application/json
+X-Stainless-Retry-Count: 0
+X-Stainless-Timeout: 600
+X-Stainless-Lang: js
+X-Stainless-Package-Version: 0.70.0
+X-Stainless-OS: MacOS
+X-Stainless-Arch: arm64
+X-Stainless-Runtime: node
+X-Stainless-Runtime-Version: v24.2.0
+anthropic-dangerous-direct-browser-access: true
+anthropic-version: 2023-06-01
+x-api-key: [REDACTED]
+x-app: cli
+User-Agent: claude-cli/2.1.19 (external, cli)
+content-type: application/json
+anthropic-beta: interleaved-thinking-2025-05-14
+accept-language: *
+sec-fetch-mode: cors
+accept-encoding: br, gzip, deflate
+content-length: 4078
+
+{
+  "max_tokens": 32000,
+  "messages": [
+    {
+      "content": [
+        {
+          "text": "Command: curl -X POST http://localhost:8000/api/query -H \"Content-Type: application/json\" -d '{\"query\": \"What is prompt caching?\"}' 2>/dev/null\nOutput: {\"answer\":\"Prompt caching is a feature that optimizes API usage by storing and reusing consistent parts of prompts across multiple requests. It allows you to cache common prompt prefixes, reducing both processing time and costs for repetitive tasks.\\n\\n**How it works:**\\n- Cache consistent prompt prefixes that remain the same across requests\\n- When sending a new request with the same prefix, the API reads from the cache instead of reprocessing those tokens\\n- You can incrementally add to the cache as conversations grow\\n\\n**Benefits:**\\n- **Cost reduction**: Up to 90% savings on cached input tokens (you pay 25% more initially to create the cache, then 90% less for subsequent cache hits)\\n- **Latency reduction**: Up to 85% faster processing for cached portions\\n- **Efficiency**: Ideal for long prompts with reusable elements\\n\\n**Key limitations:**\\n- Caches have a 5-minute TTL (time to live)\\n- Each cache read resets the 5-minute timer\\n- Only supports ephemeral caching currently\\n\\n**Common use cases:**\\n- Long documents or books sent repeatedly in conversations\\n- Consistent system prompts or instructions\\n- Multi-turn conversations with lengthy context that remains constant\\n\\nPrompt caching is most effective when you have substantial prompt prefixes that will be reused multiple times within the cache's lifetime.\",\"sources\":[\"Building Towards Computer Use with Anthropic - Lesson 5\",\"Building Towards Computer Use with Anthropic - Lesson 5\",\"Building Towards Computer Use with Anthropic - Lesson 5\",\"Building Towards Computer Use with Anthropic - Lesson 5\",\"Building Towards Computer Use with Anthropic - Lesson 5\"],\"source_links\":[\"https://learn.deeplearning.ai/courses/building-toward-computer-use-with-anthropic/lesson/oh95z/prompt-caching\",\"https://learn.deeplearning.ai/courses/building-toward-computer-use-with-anthropic/lesson/oh95z/prompt-caching\",\"https://learn.deeplearning.ai/courses/building-toward-computer-use-with-anthropic/lesson/oh95z/prompt-caching\",\"https://learn.deeplearning.ai/courses/building-toward-computer-use-with-anthropic/lesson/oh95z/prompt-caching\",\"https://learn.deeplearning.ai/courses/building-toward-computer-use-with-anthropic/lesson/oh95z/prompt-caching\"],\"session_id\":\"session_2\"}\n\n",
+          "type": "text"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "metadata": {
+    "user_id": "[REDACTED]"
+  },
+  "model": "claude-haiku-4-5-20251001",
+  "stream": true,
+  "system": [
+    {
+      "text": "x-anthropic-billing-header: cc_version=2.1.19.5bf; cc_entrypoint=cli",
+      "type": "text"
+    },
+    {
+      "text": "You are Claude Code, Anthropic's official CLI for Claude.",
+      "type": "text"
+    },
+    {
+      "text": "Extract any file paths that this command reads or modifies. For commands like \"git diff\" and \"cat\", include the paths of files being shown. Use paths verbatim -- don't add any slashes or try to resolve them. Do not try to infer paths that were not explicitly listed in the command output.\n\nIMPORTANT: Commands that do not display the contents of the files should not return any filepaths. For eg. \"ls\", pwd\", \"find\". Even more complicated commands that don't display the contents should not be considered: eg \"find . -type f -exec ls -la {} + | sort -k5 -nr | head -5\"\n\nFirst, determine if the command displays the contents of the files. If it does, then <is_displaying_contents> tag should be true. If it does not, then <is_displaying_contents> tag should be false.\n\nFormat your response as:\n<is_displaying_contents>\ntrue\n</is_displaying_contents>\n\n<filepaths>\npath/to/file1\npath/to/file2\n</filepaths>\n\nIf no files are read or modified, return empty filepaths tags:\n<filepaths>\n</filepaths>\n\nDo not include any other text in your response.",
+      "type": "text"
+    }
+  ],
+  "tools": []
+}

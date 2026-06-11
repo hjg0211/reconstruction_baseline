@@ -1,0 +1,67 @@
+POST /v1/messages?beta=true HTTP/1.1
+host: api.anthropic.com
+connection: keep-alive
+Accept: application/json
+X-Stainless-Retry-Count: 0
+X-Stainless-Timeout: 600
+X-Stainless-Lang: js
+X-Stainless-Package-Version: 0.70.0
+X-Stainless-OS: MacOS
+X-Stainless-Arch: arm64
+X-Stainless-Runtime: node
+X-Stainless-Runtime-Version: v24.2.0
+anthropic-dangerous-direct-browser-access: true
+anthropic-version: 2023-06-01
+x-api-key: [REDACTED]
+x-app: cli
+User-Agent: claude-cli/2.1.19 (external, cli)
+content-type: application/json
+anthropic-beta: interleaved-thinking-2025-05-14
+accept-language: *
+sec-fetch-mode: cors
+accept-encoding: br, gzip, deflate
+content-length: 2516
+
+{
+  "max_tokens": 32000,
+  "messages": [
+    {
+      "content": [
+        {
+          "text": "Refactor @backend/ai_generator.py to support sequential tool calling where Claude can make up to 2 tool calls in separate API rounds.\n\nCurrent behavior:\n- Claude makes 1 tool call → tools are removed from API params → final response\n- If Claude wants another tool call after seeing results, it can't (gets empty response)\n\nDesired behavior:\n- Each tool call should be a separate API request where Claude can reason about previous results\n- Support for complex queries requiring multiple searches for comparisons, multi-part questions, or when information from different courses/lessons is needed\n\nExample flow:\n1. User: \"Search for a course that discusses the same topic as lesson 4 of course X\"\n2. Claude: get course outline for course X → gets title of lesson 4\n3. Claude: uses the title to search for a course that discusses the same topic → returns course information\n4. Claude: provides complete answer\n\nRequirements:\n- Maximum 2 sequential rounds per user query\n- Terminate when: (a) 2 rounds completed, (b) Claude's response has no tool_use blocks, or (c) tool call fails\n- Preserve conversation context between rounds\n- Handle tool execution errors gracefully\n\nNotes: \n- Update the system prompt in @backend/ai_generator.py \n- Update the test @backend/tests/test_ai_generator.py\n- Write tests that verify the external behavior (API calls made, tools executed, results returned) rather than internal state details. \n\nUse two parallel subagents to brainstorm possible plans. Do not implement any code.\n",
+          "type": "text"
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "content": [
+        {
+          "text": "{",
+          "type": "text"
+        }
+      ],
+      "role": "assistant"
+    }
+  ],
+  "metadata": {
+    "user_id": "[REDACTED]"
+  },
+  "model": "claude-haiku-4-5-20251001",
+  "stream": true,
+  "system": [
+    {
+      "text": "x-anthropic-billing-header: cc_version=2.1.19.500; cc_entrypoint=cli",
+      "type": "text"
+    },
+    {
+      "text": "You are Claude Code, Anthropic's official CLI for Claude.",
+      "type": "text"
+    },
+    {
+      "text": "Analyze if this message indicates a new conversation topic. If it does, extract a 2-3 word title that captures the new topic. Format your response as a JSON object with two fields: 'isNewTopic' (boolean) and 'title' (string, or null if isNewTopic is false). Only include these fields, no other text. ONLY generate the JSON object, no other text (eg. no markdown).",
+      "type": "text"
+    }
+  ],
+  "tools": []
+}

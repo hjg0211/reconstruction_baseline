@@ -1,0 +1,18 @@
+HTTP/1.1 200 OK
+Date: Tue, 27 Jan 2026 16:51:37 GMT
+Content-Type: application/json
+Transfer-Encoding: chunked
+Connection: keep-alive
+request-id: req_011CXYEE4YRhfPfP121zgHRW
+strict-transport-security: max-age=31536000; includeSubDomains; preload
+anthropic-organization-id: [REDACTED]
+Server: cloudflare
+x-envoy-upstream-service-time: 1735
+cf-cache-status: DYNAMIC
+X-Robots-Tag: none
+Content-Encoding: gzip
+CF-RAY: 9c49c170f812e0dd-MUC
+
+{
+  "input_tokens": 3984
+}

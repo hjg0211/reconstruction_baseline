@@ -1,0 +1,58 @@
+POST /v1/messages?beta=true HTTP/1.1
+host: api.anthropic.com
+connection: keep-alive
+Accept: application/json
+X-Stainless-Retry-Count: 0
+X-Stainless-Timeout: 600
+X-Stainless-Lang: js
+X-Stainless-Package-Version: 0.70.0
+X-Stainless-OS: MacOS
+X-Stainless-Arch: arm64
+X-Stainless-Runtime: node
+X-Stainless-Runtime-Version: v24.2.0
+anthropic-dangerous-direct-browser-access: true
+anthropic-version: 2023-06-01
+x-api-key: [REDACTED]
+x-app: cli
+User-Agent: claude-cli/2.1.19 (external, cli)
+content-type: application/json
+anthropic-beta: interleaved-thinking-2025-05-14
+accept-language: *
+sec-fetch-mode: cors
+accept-encoding: br, gzip, deflate
+content-length: 2930
+
+{
+  "max_tokens": 32000,
+  "messages": [
+    {
+      "content": [
+        {
+          "text": "Command: ls -la /Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/\nOutput: total 632\ndrwxr-xr-x  20 hjg0211  staff     640 Jan 27 17:02 .\ndrwxr-xr-x   5 hjg0211  staff     160 Jan 27 10:55 ..\ndrwxr-xr-x@  3 hjg0211  staff      96 Jan 27 17:02 .claude\n-rw-r--r--   1 hjg0211  staff     126 Jan 27 16:36 .env\n-rw-r--r--   1 hjg0211  staff      98 Jan 27 10:40 .env.example\ndrwxr-xr-x  14 hjg0211  staff     448 Jan 27 17:22 .git\n-rw-r--r--   1 hjg0211  staff     250 Jan 27 10:40 .gitignore\ndrwxr-xr-x@  4 hjg0211  staff     128 Jan 27 17:03 .playwright-mcp\n-rw-r--r--   1 hjg0211  staff       5 Jan 27 10:40 .python-version\ndrwxr-xr-x@  9 hjg0211  staff     288 Jan 27 16:37 .venv\ndrwxr-xr-x  13 hjg0211  staff     416 Jan 27 17:13 backend\n-rw-r--r--@  1 hjg0211  staff    8318 Jan 27 11:12 CLAUDE.md\ndrwxr-xr-x   6 hjg0211  staff     192 Jan 27 10:40 docs\ndrwxr-xr-x   5 hjg0211  staff     160 Jan 27 17:03 frontend\n-rw-r--r--   1 hjg0211  staff      95 Jan 27 10:40 main.py\n-rw-r--r--   1 hjg0211  staff     356 Jan 27 10:40 pyproject.toml\n-rw-r--r--@  1 hjg0211  staff   31790 Jan 27 11:04 QUERY_FLOW_DIAGRAM.md\n-rw-r--r--   1 hjg0211  staff    1436 Jan 27 10:40 README.md\n-rwxr-xr-x   1 hjg0211  staff     402 Jan 27 10:40 run.sh\n-rw-r--r--   1 hjg0211  staff  245087 Jan 27 10:40 uv.lock\n\n",
+          "type": "text"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "metadata": {
+    "user_id": "[REDACTED]"
+  },
+  "model": "claude-haiku-4-5-20251001",
+  "stream": true,
+  "system": [
+    {
+      "text": "x-anthropic-billing-header: cc_version=2.1.19.e43; cc_entrypoint=cli",
+      "type": "text"
+    },
+    {
+      "text": "You are Claude Code, Anthropic's official CLI for Claude.",
+      "type": "text"
+    },
+    {
+      "text": "Extract any file paths that this command reads or modifies. For commands like \"git diff\" and \"cat\", include the paths of files being shown. Use paths verbatim -- don't add any slashes or try to resolve them. Do not try to infer paths that were not explicitly listed in the command output.\n\nIMPORTANT: Commands that do not display the contents of the files should not return any filepaths. For eg. \"ls\", pwd\", \"find\". Even more complicated commands that don't display the contents should not be considered: eg \"find . -type f -exec ls -la {} + | sort -k5 -nr | head -5\"\n\nFirst, determine if the command displays the contents of the files. If it does, then <is_displaying_contents> tag should be true. If it does not, then <is_displaying_contents> tag should be false.\n\nFormat your response as:\n<is_displaying_contents>\ntrue\n</is_displaying_contents>\n\n<filepaths>\npath/to/file1\npath/to/file2\n</filepaths>\n\nIf no files are read or modified, return empty filepaths tags:\n<filepaths>\n</filepaths>\n\nDo not include any other text in your response.",
+      "type": "text"
+    }
+  ],
+  "tools": []
+}

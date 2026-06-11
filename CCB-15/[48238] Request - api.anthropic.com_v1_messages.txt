@@ -1,0 +1,1241 @@
+POST /v1/messages?beta=true HTTP/1.1
+host: api.anthropic.com
+connection: keep-alive
+Accept: application/json
+X-Stainless-Retry-Count: 0
+X-Stainless-Timeout: 600
+X-Stainless-Lang: js
+X-Stainless-Package-Version: 0.70.0
+X-Stainless-OS: MacOS
+X-Stainless-Arch: arm64
+X-Stainless-Runtime: node
+X-Stainless-Runtime-Version: v24.2.0
+anthropic-dangerous-direct-browser-access: true
+anthropic-version: 2023-06-01
+x-api-key: [REDACTED]
+x-app: cli
+User-Agent: claude-cli/2.1.19 (external, cli)
+content-type: application/json
+anthropic-beta: claude-code-20250219,interleaved-thinking-2025-05-14
+accept-language: *
+sec-fetch-mode: cors
+accept-encoding: br, gzip, deflate
+content-length: 125930
+
+{
+  "max_tokens": 32000,
+  "messages": [
+    {
+      "content": [
+        {
+          "text": "<system-reminder>\nAs you answer the user's questions, you can use the following context:\n# claudeMd\nCodebase and user instructions are shown below. Be sure to adhere to these instructions. IMPORTANT: These instructions OVERRIDE any default behavior and you MUST follow them exactly as written.\n\nContents of /Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/CLAUDE.md (project instructions, checked into the codebase):\n\n# CLAUDE.md\n\nThis file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.\n\n## Project Overview\n\nThis is a **Retrieval-Augmented Generation (RAG) chatbot** for course materials. It combines semantic search (ChromaDB + sentence embeddings) with Claude AI's tool use capabilities to answer questions about educational content.\n\n**Technology Stack:**\n- Backend: FastAPI + Python 3.13+\n- Vector DB: ChromaDB with `all-MiniLM-L6-v2` embeddings\n- AI: Anthropic Claude Sonnet 4 with tool calling\n- Frontend: Vanilla HTML/CSS/JavaScript\n- Package Manager: `uv`\n\n## Essential Commands\n\n### Setup\n```bash\n# Install dependencies\nuv sync\n\n# Create .env file (required)\ncp .env.example .env\n# Then edit .env and add: ANTHROPIC_API_KEY=[REDACTED_API_KEY]\n```\n\n### Running\n```bash\n# Start the application\n./run.sh\n\n# Or manually\ncd backend && uv run uvicorn app:app --reload --port 8000\n```\n\nServer runs at: http://localhost:8000\n\n### Development\n```bash\n# Clear and rebuild vector database\n# (In backend directory, modify add_course_folder call in app.py:95 to clear_existing=True)\n\n# Stop server\nlsof -ti:8000 | xargs kill -9\n```\n\n## Architecture\n\n### Request Flow (Tool-Based RAG)\n\nWhen a user asks \"What is prompt caching?\":\n\n1. **Frontend** (`script.js:sendMessage`) → POST `/api/query` with `{query, session_id}`\n\n2. **FastAPI Endpoint** (`app.py:query_documents`) → Creates/reuses session → Calls `rag_system.query()`\n\n3. **RAG System** (`rag_system.py:query`) → Retrieves conversation history → Calls AI generator with tools\n\n4. **First Claude API Call** (`ai_generator.py:generate_response`):\n   - Claude receives system prompt, query, conversation history, and tool definitions\n   - Claude decides to use `search_course_content` tool\n   - Returns `stop_reason=\"tool_use\"` with tool call parameters\n\n5. **Tool Execution** (`ai_generator.py:_handle_tool_execution`):\n   - `ToolManager.execute_tool()` → `CourseSearchTool.execute()`\n   - Vector search: `VectorStore.search()` → ChromaDB semantic search\n   - Returns top 5 relevant chunks with metadata (course_title, lesson_number)\n\n6. **Second Claude API Call** (`ai_generator.py`):\n   - Claude receives tool results (formatted search results)\n   - Synthesizes final answer from retrieved chunks\n   - Returns text response\n\n7. **Response Packaging** → Sources extracted → Session history updated → JSON returned to frontend\n\n**Key Pattern:** Every query triggers **2 Claude API calls** (tool use decision + synthesis).\n\n### Core Components\n\n**`rag_system.py`** - Central orchestrator\n- Connects all subsystems: document processor, vector store, AI generator, session manager, tool manager\n- `add_course_document()` / `add_course_folder()` - Ingestion pipeline\n- `query()` - Main query handler that coordinates tool-based search\n\n**`ai_generator.py`** - Claude API interface\n- Static system prompt emphasizes: one search per query, no meta-commentary, brief responses\n- `generate_response()` - Initial API call with tools\n- `_handle_tool_execution()` - Executes tool, makes follow-up API call\n- Temperature: 0 (deterministic), Max tokens: 800\n\n**`search_tools.py`** - Tool abstraction layer\n- `Tool` ABC - Extensible tool interface\n- `CourseSearchTool` - Implements semantic search with optional course/lesson filtering\n- `ToolManager` - Registry pattern for tool execution and source tracking\n\n**`vector_store.py`** - ChromaDB wrapper\n- **Two collections:**\n  - `course_catalog` - Course metadata (title, instructor, link, lessons_json)\n  - `course_content` - Text chunks with embeddings\n- `search()` - Unified interface with course name resolution and metadata filtering\n- `_resolve_course_name()` - Fuzzy course matching (\"MCP\" → \"Introduction to MCP\")\n\n**`document_processor.py`** - Document parsing\n- `process_course_document()` - Parses structured format:\n  ```\n  Line 1: Course Title: [title]\n  Line 2: Course Link: [url]\n  Line 3: Course Instructor: [name]\n  Line 4+: Lesson N: [title] + content\n  ```\n- `chunk_text()` - Sentence-based chunking with 800 char size, 100 char overlap\n- Adds context to chunks: `\"Course {title} Lesson {num} content: {text}\"`\n\n**`session_manager.py`** - Conversation state\n- Tracks last 2 exchanges per session (configurable via `MAX_HISTORY` in config.py)\n- History format: `\"User: {query}\\nAssistant: {response}\"`\n- Passed to Claude for context in follow-up questions\n\n### Data Models\n\n**`models.py`** defines:\n- `Course` - Title (used as unique ID), link, instructor, lessons list\n- `Lesson` - Number, title, optional link\n- `CourseChunk` - Content, course_title, lesson_number, chunk_index\n\n**Important:** `course.title` serves as the unique identifier throughout the system.\n\n### Configuration (`config.py`)\n\nAll tunable parameters:\n- `CHUNK_SIZE` = 800 chars\n- `CHUNK_OVERLAP` = 100 chars\n- `MAX_RESULTS` = 5 search results returned\n- `MAX_HISTORY` = 2 conversation exchanges kept\n- `ANTHROPIC_MODEL` = \"claude-sonnet-4-20250514\"\n- `EMBEDDING_MODEL` = \"all-MiniLM-L6-v2\"\n- `CHROMA_PATH` = \"./chroma_db\"\n\n## Document Format Requirements\n\nCourse files in `/docs` must follow this structure:\n\n```\nCourse Title: Building Towards Computer Use with Anthropic\nCourse Link: https://example.com/course\nCourse Instructor: Colt Steele\n\nLesson 0: Introduction\nLesson Link: https://example.com/lesson/0\nContent of lesson 0 goes here...\n\nLesson 1: Next Topic\nContent of lesson 1...\n```\n\n- Title serves as unique identifier (no duplicates)\n- Lesson numbers start at 0\n- Lesson links are optional\n- Content is automatically chunked and embedded\n\n## Key Implementation Details\n\n### Tool Definition Pattern\nTools inherit from `Tool` ABC and implement:\n- `get_tool_definition()` - Returns Anthropic-compatible tool schema\n- `execute(**kwargs)` - Runs the tool logic\n\nTo add a new tool:\n1. Create class extending `Tool` in `search_tools.py`\n2. Register it: `tool_manager.register_tool(new_tool)` in `rag_system.py`\n\n### ChromaDB Querying\nThe system uses metadata filtering for precise searches:\n```python\n# Course filter\n{\"course_title\": \"Building Towards Computer Use\"}\n\n# Lesson filter\n{\"lesson_number\": 3}\n\n# Combined filter\n{\"$and\": [{\"course_title\": \"...\"}, {\"lesson_number\": 3}]}\n```\n\n### Deduplication Strategy\nOn startup (`app.py:startup_event`):\n- Calls `add_course_folder(clear_existing=False)`\n- Checks `vector_store.get_existing_course_titles()`\n- Skips courses already in ChromaDB (by title match)\n- Prevents duplicate processing across server restarts\n\n### Session Lifecycle\n- Frontend creates session on first message (session_id initially null)\n- Backend generates session_id if missing\n- Frontend stores and includes in subsequent requests\n- History limited to last 2 exchanges (4 total messages)\n\n## Common Gotchas\n\n1. **ChromaDB IDs:** Course title is used directly as ID in `course_catalog`. For `course_content`, IDs are `{title_with_underscores}_{chunk_index}`.\n\n2. **Context Injection:** First chunk of each lesson gets `\"Lesson {N} content: {text}\"`, subsequent chunks get `\"Course {title} Lesson {N} content: {text}\"` (see `document_processor.py:184-243`).\n\n3. **Source Tracking:** `CourseSearchTool` stores sources in `last_sources` attribute. `ToolManager` retrieves and resets after each query to avoid stale data.\n\n4. **Sentence Splitting:** Uses regex to handle abbreviations (Dr., U.S., etc.) to avoid mid-sentence splits (`document_processor.py:34`).\n\n5. **Conversation History:** Formatted as string, not message array. Claude receives it in system prompt, not as actual message history.\n\n## Performance Considerations\n\n- **Embedding Model:** `all-MiniLM-L6-v2` is lightweight (80MB) - good balance of speed and accuracy\n- **Claude Calls:** 2 per query = cost driver. Consider caching for repeated queries.\n- **ChromaDB:** Persistent storage in `backend/chroma_db/` - grows with content\n- **Token Usage:** 800 max tokens per response keeps costs low but may truncate long answers\n\n## Frontend Integration\n\n`script.js` key functions:\n- `sendMessage()` - POST to `/api/query`, handles loading state\n- `addMessage()` - Renders with `marked.parse()` for Markdown support\n- `loadCourseStats()` - GET `/api/courses` for sidebar display\n- Sources displayed in collapsible `<details>` element\n\nAPI always returns: `{answer: string, sources: string[], session_id: string}`\n\n\n      IMPORTANT: this context may or may not be relevant to your tasks. You should not respond to this context unless it is highly relevant to your task.\n</system-reminder>\n",
+          "type": "text"
+        },
+        {
+          "text": "Design a comprehensive testing strategy to diagnose the \"query failed\" issue in the RAG chatbot.\n\n**Context from Phase 1 Exploration:**\n\nThe RAG system has the following architecture:\n- **app.py**: FastAPI endpoint at /api/query catches all exceptions as 500 errors\n- **rag_system.py**: Orchestrates query → ai_generator → tool execution\n- **ai_generator.py**: Makes 2 Claude API calls (tool decision + synthesis), handles tool execution via _handle_tool_execution()\n- **search_tools.py**: CourseSearchTool.execute() calls vector_store.search() and formats results\n- **vector_store.py**: ChromaDB wrapper with 2 collections (course_catalog, course_content)\n\n**Key Findings:**\n- No explicit \"query failed\" message exists in codebase\n- Errors can come from: empty ChromaDB, Claude API failures (unhandled), search errors (wrapped in SearchResults.error), course resolution failures\n- Tool execution returns string results (error messages or formatted content)\n- System uses \"contained error\" pattern where SearchResults.error wraps failures\n\n**Sample documents exist** in docs/ folder with proper format (Course Title, Course Link, Instructor, Lessons)\n\n**No testing infrastructure exists** - need to add pytest, pytest-asyncio, httpx to dependencies\n\n**Design Requirements:**\n1. Write unit tests for CourseSearchTool.execute() to verify:\n   - Returns formatted results when search succeeds\n   - Returns error messages when search fails\n   - Handles empty results\n   - Handles course name resolution failures\n   - Properly tracks sources and source_links\n\n2. Write tests for ai_generator.py to verify:\n   - generate_response() correctly provides tools to Claude\n   - _handle_tool_execution() properly calls tool_manager.execute_tool()\n   - Tool results are passed back to Claude correctly\n   - Response text is extracted properly\n\n3. Write integration tests for RAG system to verify:\n   - End-to-end query flow works\n   - Conversation history is maintained\n   - Sources are returned correctly\n\n4. Structure tests in backend/tests/ with:\n   - conftest.py for fixtures\n   - Unit tests in separate files\n   - Mock dependencies appropriately\n\n5. Use pytest with mocking (unittest.mock) to avoid requiring:\n   - Real Anthropic API key\n   - Real ChromaDB data\n\n**Design the following:**\n- Test file structure and organization\n- Specific test cases for each component\n- Mocking strategy for dependencies\n- How to run tests to identify the actual failure point\n- What diagnostic information tests should provide\n\nProvide a detailed implementation plan.",
+          "type": "text"
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "content": [
+        {
+          "text": "I'll design a comprehensive testing strategy to diagnose the \"query failed\" issue. Let me first explore the codebase structure to understand the current state better.",
+          "type": "text"
+        },
+        {
+          "id": "toolu_01GtoZrEbEYax5NDtcrH73c4",
+          "input": {
+            "file_path": "/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/app.py"
+          },
+          "name": "Read",
+          "type": "tool_use"
+        },
+        {
+          "id": "toolu_01RDuzVaThUD89LWNi29xHwz",
+          "input": {
+            "file_path": "/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/rag_system.py"
+          },
+          "name": "Read",
+          "type": "tool_use"
+        },
+        {
+          "id": "toolu_01RU4VYcHoL95GZwvRqkCYXD",
+          "input": {
+            "file_path": "/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/ai_generator.py"
+          },
+          "name": "Read",
+          "type": "tool_use"
+        },
+        {
+          "id": "toolu_019wzGTxPcAZbswnXmYrnbdZ",
+          "input": {
+            "file_path": "/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/search_tools.py"
+          },
+          "name": "Read",
+          "type": "tool_use"
+        }
+      ],
+      "role": "assistant"
+    },
+    {
+      "content": [
+        {
+          "content": "     1→import warnings\n     2→warnings.filterwarnings(\"ignore\", message=\"resource_tracker: There appear to be.*\")\n     3→\n     4→from fastapi import FastAPI, HTTPException\n     5→from fastapi.middleware.cors import CORSMiddleware\n     6→from fastapi.staticfiles import StaticFiles\n     7→from fastapi.middleware.trustedhost import TrustedHostMiddleware\n     8→from pydantic import BaseModel\n     9→from typing import List, Optional\n    10→import os\n    11→\n    12→from config import config\n    13→from rag_system import RAGSystem\n    14→\n    15→# Initialize FastAPI app\n    16→app = FastAPI(title=\"Course Materials RAG System\", root_path=\"\")\n    17→\n    18→# Add trusted host middleware for proxy\n    19→app.add_middleware(\n    20→    TrustedHostMiddleware,\n    21→    allowed_hosts=[\"*\"]\n    22→)\n    23→\n    24→# Enable CORS with proper settings for proxy\n    25→app.add_middleware(\n    26→    CORSMiddleware,\n    27→    allow_origins=[\"*\"],\n    28→    allow_credentials=True,\n    29→    allow_methods=[\"*\"],\n    30→    allow_headers=[\"*\"],\n    31→    expose_headers=[\"*\"],\n    32→)\n    33→\n    34→# Initialize RAG system\n    35→rag_system = RAGSystem(config)\n    36→\n    37→# Pydantic models for request/response\n    38→class QueryRequest(BaseModel):\n    39→    \"\"\"Request model for course queries\"\"\"\n    40→    query: str\n    41→    session_id: Optional[str] = None\n    42→\n    43→class QueryResponse(BaseModel):\n    44→    \"\"\"Response model for course queries\"\"\"\n    45→    answer: str\n    46→    sources: List[str]\n    47→    source_links: List[Optional[str]]\n    48→    session_id: str\n    49→\n    50→class CourseStats(BaseModel):\n    51→    \"\"\"Response model for course statistics\"\"\"\n    52→    total_courses: int\n    53→    course_titles: List[str]\n    54→\n    55→# API Endpoints\n    56→\n    57→@app.post(\"/api/query\", response_model=QueryResponse)\n    58→async def query_documents(request: QueryRequest):\n    59→    \"\"\"Process a query and return response with sources\"\"\"\n    60→    try:\n    61→        # Create session if not provided\n    62→        session_id = request.session_id\n    63→        if not session_id:\n    64→            session_id = rag_system.session_manager.create_session()\n    65→        \n    66→        # Process query using RAG system\n    67→        answer, sources, source_links = rag_system.query(request.query, session_id)\n    68→\n    69→        return QueryResponse(\n    70→            answer=answer,\n    71→            sources=sources,\n    72→            source_links=source_links,\n    73→            session_id=session_id\n    74→        )\n    75→    except Exception as e:\n    76→        raise HTTPException(status_code=500, detail=str(e))\n    77→\n    78→@app.get(\"/api/courses\", response_model=CourseStats)\n    79→async def get_course_stats():\n    80→    \"\"\"Get course analytics and statistics\"\"\"\n    81→    try:\n    82→        analytics = rag_system.get_course_analytics()\n    83→        return CourseStats(\n    84→            total_courses=analytics[\"total_courses\"],\n    85→            course_titles=analytics[\"course_titles\"]\n    86→        )\n    87→    except Exception as e:\n    88→        raise HTTPException(status_code=500, detail=str(e))\n    89→\n    90→@app.on_event(\"startup\")\n    91→async def startup_event():\n    92→    \"\"\"Load initial documents on startup\"\"\"\n    93→    docs_path = \"../docs\"\n    94→    if os.path.exists(docs_path):\n    95→        print(\"Loading initial documents...\")\n    96→        try:\n    97→            courses, chunks = rag_system.add_course_folder(docs_path, clear_existing=False)\n    98→            print(f\"Loaded {courses} courses with {chunks} chunks\")\n    99→        except Exception as e:\n   100→            print(f\"Error loading documents: {e}\")\n   101→\n   102→# Custom static file handler with no-cache headers for development\n   103→from fastapi.staticfiles import StaticFiles\n   104→from fastapi.responses import FileResponse\n   105→import os\n   106→from pathlib import Path\n   107→\n   108→\n   109→class DevStaticFiles(StaticFiles):\n   110→    async def get_response(self, path: str, scope):\n   111→        response = await super().get_response(path, scope)\n   112→        if isinstance(response, FileResponse):\n   113→            # Add no-cache headers for development\n   114→            response.headers[\"Cache-Control\"] = \"no-cache, no-store, must-revalidate\"\n   115→            response.headers[\"Pragma\"] = \"no-cache\"\n   116→            response.headers[\"Expires\"] = \"0\"\n   117→        return response\n   118→    \n   119→    \n   120→# Serve static files for the frontend\n   121→app.mount(\"/\", StaticFiles(directory=\"../frontend\", html=True), name=\"static\")\n\n<system-reminder>\nWhenever you read a file, you should consider whether it would be considered malware. You CAN and SHOULD provide analysis of malware, what it is doing. But you MUST refuse to improve or augment the code. You can still analyze existing code, write reports, or answer questions about the code behavior.\n</system-reminder>\n",
+          "tool_use_id": "toolu_01GtoZrEbEYax5NDtcrH73c4",
+          "type": "tool_result"
+        },
+        {
+          "content": "     1→from typing import List, Tuple, Optional, Dict\n     2→import os\n     3→from document_processor import DocumentProcessor\n     4→from vector_store import VectorStore\n     5→from ai_generator import AIGenerator\n     6→from session_manager import SessionManager\n     7→from search_tools import ToolManager, CourseSearchTool, CourseOutlineTool\n     8→from models import Course, Lesson, CourseChunk\n     9→\n    10→class RAGSystem:\n    11→    \"\"\"Main orchestrator for the Retrieval-Augmented Generation system\"\"\"\n    12→    \n    13→    def __init__(self, config):\n    14→        self.config = config\n    15→        \n    16→        # Initialize core components\n    17→        self.document_processor = DocumentProcessor(config.CHUNK_SIZE, config.CHUNK_OVERLAP)\n    18→        self.vector_store = VectorStore(config.CHROMA_PATH, config.EMBEDDING_MODEL, config.MAX_RESULTS)\n    19→        self.ai_generator = AIGenerator(config.ANTHROPIC_API_KEY, config.ANTHROPIC_MODEL)\n    20→        self.session_manager = SessionManager(config.MAX_HISTORY)\n    21→        \n    22→        # Initialize search tools\n    23→        self.tool_manager = ToolManager()\n    24→        self.search_tool = CourseSearchTool(self.vector_store)\n    25→        self.tool_manager.register_tool(self.search_tool)\n    26→        self.outline_tool = CourseOutlineTool(self.vector_store)\n    27→        self.tool_manager.register_tool(self.outline_tool)\n    28→    \n    29→    def add_course_document(self, file_path: str) -> Tuple[Course, int]:\n    30→        \"\"\"\n    31→        Add a single course document to the knowledge base.\n    32→        \n    33→        Args:\n    34→            file_path: Path to the course document\n    35→            \n    36→        Returns:\n    37→            Tuple of (Course object, number of chunks created)\n    38→        \"\"\"\n    39→        try:\n    40→            # Process the document\n    41→            course, course_chunks = self.document_processor.process_course_document(file_path)\n    42→            \n    43→            # Add course metadata to vector store for semantic search\n    44→            self.vector_store.add_course_metadata(course)\n    45→            \n    46→            # Add course content chunks to vector store\n    47→            self.vector_store.add_course_content(course_chunks)\n    48→            \n    49→            return course, len(course_chunks)\n    50→        except Exception as e:\n    51→            print(f\"Error processing course document {file_path}: {e}\")\n    52→            return None, 0\n    53→    \n    54→    def add_course_folder(self, folder_path: str, clear_existing: bool = False) -> Tuple[int, int]:\n    55→        \"\"\"\n    56→        Add all course documents from a folder.\n    57→        \n    58→        Args:\n    59→            folder_path: Path to folder containing course documents\n    60→            clear_existing: Whether to clear existing data first\n    61→            \n    62→        Returns:\n    63→            Tuple of (total courses added, total chunks created)\n    64→        \"\"\"\n    65→        total_courses = 0\n    66→        total_chunks = 0\n    67→        \n    68→        # Clear existing data if requested\n    69→        if clear_existing:\n    70→            print(\"Clearing existing data for fresh rebuild...\")\n    71→            self.vector_store.clear_all_data()\n    72→        \n    73→        if not os.path.exists(folder_path):\n    74→            print(f\"Folder {folder_path} does not exist\")\n    75→            return 0, 0\n    76→        \n    77→        # Get existing course titles to avoid re-processing\n    78→        existing_course_titles = set(self.vector_store.get_existing_course_titles())\n    79→        \n    80→        # Process each file in the folder\n    81→        for file_name in os.listdir(folder_path):\n    82→            file_path = os.path.join(folder_path, file_name)\n    83→            if os.path.isfile(file_path) and file_name.lower().endswith(('.pdf', '.docx', '.txt')):\n    84→                try:\n    85→                    # Check if this course might already exist\n    86→                    # We'll process the document to get the course ID, but only add if new\n    87→                    course, course_chunks = self.document_processor.process_course_document(file_path)\n    88→                    \n    89→                    if course and course.title not in existing_course_titles:\n    90→                        # This is a new course - add it to the vector store\n    91→                        self.vector_store.add_course_metadata(course)\n    92→                        self.vector_store.add_course_content(course_chunks)\n    93→                        total_courses += 1\n    94→                        total_chunks += len(course_chunks)\n    95→                        print(f\"Added new course: {course.title} ({len(course_chunks)} chunks)\")\n    96→                        existing_course_titles.add(course.title)\n    97→                    elif course:\n    98→                        print(f\"Course already exists: {course.title} - skipping\")\n    99→                except Exception as e:\n   100→                    print(f\"Error processing {file_name}: {e}\")\n   101→        \n   102→        return total_courses, total_chunks\n   103→    \n   104→    def query(self, query: str, session_id: Optional[str] = None) -> Tuple[str, List[str], List[Optional[str]]]:\n   105→        \"\"\"\n   106→        Process a user query using the RAG system with tool-based search.\n   107→\n   108→        Args:\n   109→            query: User's question\n   110→            session_id: Optional session ID for conversation context\n   111→\n   112→        Returns:\n   113→            Tuple of (response, sources list, source_links list)\n   114→        \"\"\"\n   115→        # Create prompt for the AI with clear instructions\n   116→        prompt = f\"\"\"Answer this question about course materials: {query}\"\"\"\n   117→        \n   118→        # Get conversation history if session exists\n   119→        history = None\n   120→        if session_id:\n   121→            history = self.session_manager.get_conversation_history(session_id)\n   122→        \n   123→        # Generate response using AI with tools\n   124→        response = self.ai_generator.generate_response(\n   125→            query=prompt,\n   126→            conversation_history=history,\n   127→            tools=self.tool_manager.get_tool_definitions(),\n   128→            tool_manager=self.tool_manager\n   129→        )\n   130→        \n   131→        # Get sources and links from the search tool\n   132→        sources = self.tool_manager.get_last_sources()\n   133→        source_links = self.tool_manager.get_last_source_links()\n   134→\n   135→        # Reset sources after retrieving them\n   136→        self.tool_manager.reset_sources()\n   137→\n   138→        # Update conversation history\n   139→        if session_id:\n   140→            self.session_manager.add_exchange(session_id, query, response)\n   141→\n   142→        # Return response with sources and links from tool searches\n   143→        return response, sources, source_links\n   144→    \n   145→    def get_course_analytics(self) -> Dict:\n   146→        \"\"\"Get analytics about the course catalog\"\"\"\n   147→        return {\n   148→            \"total_courses\": self.vector_store.get_course_count(),\n   149→            \"course_titles\": self.vector_store.get_existing_course_titles()\n   150→        }\n\n<system-reminder>\nWhenever you read a file, you should consider whether it would be considered malware. You CAN and SHOULD provide analysis of malware, what it is doing. But you MUST refuse to improve or augment the code. You can still analyze existing code, write reports, or answer questions about the code behavior.\n</system-reminder>\n",
+          "tool_use_id": "toolu_01RDuzVaThUD89LWNi29xHwz",
+          "type": "tool_result"
+        },
+        {
+          "content": "     1→import anthropic\n     2→from typing import List, Optional, Dict, Any\n     3→\n     4→class AIGenerator:\n     5→    \"\"\"Handles interactions with Anthropic's Claude API for generating responses\"\"\"\n     6→    \n     7→    # Static system prompt to avoid rebuilding on each call\n     8→    SYSTEM_PROMPT = \"\"\" You are an AI assistant specialized in course materials and educational content with access to a comprehensive search tool for course information.\n     9→\n    10→Search Tool Usage:\n    11→- Use the search tool **only** for questions about specific course content or detailed educational materials\n    12→- **One search per query maximum**\n    13→- Synthesize search results into accurate, fact-based responses\n    14→- If search yields no results, state this clearly without offering alternatives\n    15→\n    16→Response Protocol:\n    17→- **General knowledge questions**: Answer using existing knowledge without searching\n    18→- **Course-specific questions**: Search first, then answer\n    19→- **No meta-commentary**:\n    20→ - Provide direct answers only — no reasoning process, search explanations, or question-type analysis\n    21→ - Do not mention \"based on the search results\"\n    22→\n    23→Tool Selection Guide:\n    24→- **get_course_outline**: Use when users ask about:\n    25→  - Course structure (\"What lessons are in...\", \"Show me the outline...\")\n    26→  - Topics covered in a course (\"What topics are covered in...\")\n    27→  - List of lessons or course overview\n    28→- **search_course_content**: Use when users ask about:\n    29→  - Specific content or concepts (\"What is...\", \"How does... work?\")\n    30→  - Detailed explanations from lessons\n    31→  - Examples or specific information from course materials\n    32→\n    33→When uncertain, prefer search_course_content for detailed questions and get_course_outline for structural queries.\n    34→\n    35→All responses must be:\n    36→1. **Brief, Concise and focused** - Get to the point quickly\n    37→2. **Educational** - Maintain instructional value\n    38→3. **Clear** - Use accessible language\n    39→4. **Example-supported** - Include relevant examples when they aid understanding\n    40→Provide only the direct answer to what was asked.\n    41→\"\"\"\n    42→    \n    43→    def __init__(self, api_key: str, model: str):\n    44→        self.client = anthropic.Anthropic(api_key=api_key)\n    45→        self.model = model\n    46→        \n    47→        # Pre-build base API parameters\n    48→        self.base_params = {\n    49→            \"model\": self.model,\n    50→            \"temperature\": 0,\n    51→            \"max_tokens\": 800\n    52→        }\n    53→    \n    54→    def generate_response(self, query: str,\n    55→                         conversation_history: Optional[str] = None,\n    56→                         tools: Optional[List] = None,\n    57→                         tool_manager=None) -> str:\n    58→        \"\"\"\n    59→        Generate AI response with optional tool usage and conversation context.\n    60→        \n    61→        Args:\n    62→            query: The user's question or request\n    63→            conversation_history: Previous messages for context\n    64→            tools: Available tools the AI can use\n    65→            tool_manager: Manager to execute tools\n    66→            \n    67→        Returns:\n    68→            Generated response as string\n    69→        \"\"\"\n    70→        \n    71→        # Build system content efficiently - avoid string ops when possible\n    72→        system_content = (\n    73→            f\"{self.SYSTEM_PROMPT}\\n\\nPrevious conversation:\\n{conversation_history}\"\n    74→            if conversation_history \n    75→            else self.SYSTEM_PROMPT\n    76→        )\n    77→        \n    78→        # Prepare API call parameters efficiently\n    79→        api_params = {\n    80→            **self.base_params,\n    81→            \"messages\": [{\"role\": \"user\", \"content\": query}],\n    82→            \"system\": system_content\n    83→        }\n    84→        \n    85→        # Add tools if available\n    86→        if tools:\n    87→            api_params[\"tools\"] = tools\n    88→            api_params[\"tool_choice\"] = {\"type\": \"auto\"}\n    89→        \n    90→        # Get response from Claude\n    91→        response = self.client.messages.create(**api_params)\n    92→        \n    93→        # Handle tool execution if needed\n    94→        if response.stop_reason == \"tool_use\" and tool_manager:\n    95→            return self._handle_tool_execution(response, api_params, tool_manager)\n    96→        \n    97→        # Return direct response\n    98→        return response.content[0].text\n    99→    \n   100→    def _handle_tool_execution(self, initial_response, base_params: Dict[str, Any], tool_manager):\n   101→        \"\"\"\n   102→        Handle execution of tool calls and get follow-up response.\n   103→        \n   104→        Args:\n   105→            initial_response: The response containing tool use requests\n   106→            base_params: Base API parameters\n   107→            tool_manager: Manager to execute tools\n   108→            \n   109→        Returns:\n   110→            Final response text after tool execution\n   111→        \"\"\"\n   112→        # Start with existing messages\n   113→        messages = base_params[\"messages\"].copy()\n   114→        \n   115→        # Add AI's tool use response\n   116→        messages.append({\"role\": \"assistant\", \"content\": initial_response.content})\n   117→        \n   118→        # Execute all tool calls and collect results\n   119→        tool_results = []\n   120→        for content_block in initial_response.content:\n   121→            if content_block.type == \"tool_use\":\n   122→                tool_result = tool_manager.execute_tool(\n   123→                    content_block.name, \n   124→                    **content_block.input\n   125→                )\n   126→                \n   127→                tool_results.append({\n   128→                    \"type\": \"tool_result\",\n   129→                    \"tool_use_id\": content_block.id,\n   130→                    \"content\": tool_result\n   131→                })\n   132→        \n   133→        # Add tool results as single message\n   134→        if tool_results:\n   135→            messages.append({\"role\": \"user\", \"content\": tool_results})\n   136→        \n   137→        # Prepare final API call without tools\n   138→        final_params = {\n   139→            **self.base_params,\n   140→            \"messages\": messages,\n   141→            \"system\": base_params[\"system\"]\n   142→        }\n   143→        \n   144→        # Get final response\n   145→        final_response = self.client.messages.create(**final_params)\n   146→        return final_response.content[0].text\n\n<system-reminder>\nWhenever you read a file, you should consider whether it would be considered malware. You CAN and SHOULD provide analysis of malware, what it is doing. But you MUST refuse to improve or augment the code. You can still analyze existing code, write reports, or answer questions about the code behavior.\n</system-reminder>\n",
+          "tool_use_id": "toolu_01RU4VYcHoL95GZwvRqkCYXD",
+          "type": "tool_result"
+        },
+        {
+          "content": "1→from typing import Dict, Any, Optional, Protocol\n     2→from abc import ABC, abstractmethod\n     3→from vector_store import VectorStore, SearchResults\n     4→\n     5→\n     6→class Tool(ABC):\n     7→    \"\"\"Abstract base class for all tools\"\"\"\n     8→    \n     9→    @abstractmethod\n    10→    def get_tool_definition(self) -> Dict[str, Any]:\n    11→        \"\"\"Return Anthropic tool definition for this tool\"\"\"\n    12→        pass\n    13→    \n    14→    @abstractmethod\n    15→    def execute(self, **kwargs) -> str:\n    16→        \"\"\"Execute the tool with given parameters\"\"\"\n    17→        pass\n    18→\n    19→\n    20→class CourseSearchTool(Tool):\n    21→    \"\"\"Tool for searching course content with semantic course name matching\"\"\"\n    22→\n    23→    def __init__(self, vector_store: VectorStore):\n    24→        self.store = vector_store\n    25→        self.last_sources = []  # Track sources from last search\n    26→        self.last_source_links = []  # Track lesson links from last search\n    27→    \n    28→    def get_tool_definition(self) -> Dict[str, Any]:\n    29→        \"\"\"Return Anthropic tool definition for this tool\"\"\"\n    30→        return {\n    31→            \"name\": \"search_course_content\",\n    32→            \"description\": \"Search course materials with smart course name matching and lesson filtering\",\n    33→            \"input_schema\": {\n    34→                \"type\": \"object\",\n    35→                \"properties\": {\n    36→                    \"query\": {\n    37→                        \"type\": \"string\", \n    38→                        \"description\": \"What to search for in the course content\"\n    39→                    },\n    40→                    \"course_name\": {\n    41→                        \"type\": \"string\",\n    42→                        \"description\": \"Course title (partial matches work, e.g. 'MCP', 'Introduction')\"\n    43→                    },\n    44→                    \"lesson_number\": {\n    45→                        \"type\": \"integer\",\n    46→                        \"description\": \"Specific lesson number to search within (e.g. 1, 2, 3)\"\n    47→                    }\n    48→                },\n    49→                \"required\": [\"query\"]\n    50→            }\n    51→        }\n    52→    \n    53→    def execute(self, query: str, course_name: Optional[str] = None, lesson_number: Optional[int] = None) -> str:\n    54→        \"\"\"\n    55→        Execute the search tool with given parameters.\n    56→        \n    57→        Args:\n    58→            query: What to search for\n    59→            course_name: Optional course filter\n    60→            lesson_number: Optional lesson filter\n    61→            \n    62→        Returns:\n    63→            Formatted search results or error message\n    64→        \"\"\"\n    65→        \n    66→        # Use the vector store's unified search interface\n    67→        results = self.store.search(\n    68→            query=query,\n    69→            course_name=course_name,\n    70→            lesson_number=lesson_number\n    71→        )\n    72→        \n    73→        # Handle errors\n    74→        if results.error:\n    75→            return results.error\n    76→        \n    77→        # Handle empty results\n    78→        if results.is_empty():\n    79→            filter_info = \"\"\n    80→            if course_name:\n    81→                filter_info += f\" in course '{course_name}'\"\n    82→            if lesson_number:\n    83→                filter_info += f\" in lesson {lesson_number}\"\n    84→            return f\"No relevant content found{filter_info}.\"\n    85→        \n    86→        # Format and return results\n    87→        return self._format_results(results)\n    88→    \n    89→    def _format_results(self, results: SearchResults) -> str:\n    90→        \"\"\"Format search results with course and lesson context\"\"\"\n    91→        formatted = []\n    92→        sources = []  # Track sources for the UI\n    93→        source_links = []  # Track lesson links for the UI\n    94→\n    95→        for doc, meta in zip(results.documents, results.metadata):\n    96→            course_title = meta.get('course_title', 'unknown')\n    97→            lesson_num = meta.get('lesson_number')\n    98→\n    99→            # Build context header\n   100→            header = f\"[{course_title}\"\n   101→            if lesson_num is not None:\n   102→                header += f\" - Lesson {lesson_num}\"\n   103→            header += \"]\"\n   104→\n   105→            # Track source for the UI\n   106→            source = course_title\n   107→            if lesson_num is not None:\n   108→                source += f\" - Lesson {lesson_num}\"\n   109→            sources.append(source)\n   110→\n   111→            # Fetch lesson link from course_catalog\n   112→            lesson_link = None\n   113→            if course_title != 'unknown' and lesson_num is not None:\n   114→                lesson_link = self.store.get_lesson_link(course_title, lesson_num)\n   115→            source_links.append(lesson_link)\n   116→\n   117→            formatted.append(f\"{header}\\n{doc}\")\n   118→\n   119→        # Store sources and links for retrieval\n   120→        self.last_sources = sources\n   121→        self.last_source_links = source_links\n   122→\n   123→        return \"\\n\\n\".join(formatted)\n   124→\n   125→\n   126→class CourseOutlineTool(Tool):\n   127→    \"\"\"Tool for retrieving complete course outlines with lesson information\"\"\"\n   128→\n   129→    def __init__(self, vector_store: VectorStore):\n   130→        self.store = vector_store\n   131→        self.last_sources = []  # Track sources for UI\n   132→        self.last_source_links = []  # Track course links for UI\n   133→\n   134→    def get_tool_definition(self) -> Dict[str, Any]:\n   135→        \"\"\"Return Anthropic tool definition for this tool\"\"\"\n   136→        return {\n   137→            \"name\": \"get_course_outline\",\n   138→            \"description\": \"Get complete course outline including all lessons and their titles\",\n   139→            \"input_schema\": {\n   140→                \"type\": \"object\",\n   141→                \"properties\": {\n   142→                    \"course_name\": {\n   143→                        \"type\": \"string\",\n   144→                        \"description\": \"Course title (partial matches work, e.g. 'MCP', 'Computer Use')\"\n   145→                    }\n   146→                },\n   147→                \"required\": [\"course_name\"]\n   148→            }\n   149→        }\n   150→\n   151→    def execute(self, course_name: str) -> str:\n   152→        \"\"\"\n   153→        Execute the outline tool to retrieve course structure.\n   154→\n   155→        Args:\n   156→            course_name: Course title (supports fuzzy matching)\n   157→\n   158→        Returns:\n   159→            Formatted course outline or error message\n   160→        \"\"\"\n   161→        # Use fuzzy matching to resolve course name\n   162→        resolved_title = self.store._resolve_course_name(course_name)\n   163→\n   164→        if not resolved_title:\n   165→            return f\"No course found matching '{course_name}'.\"\n   166→\n   167→        # Get full course metadata\n   168→        course_data = self.store.get_course_by_title(resolved_title)\n   169→\n   170→        if not course_data:\n   171→            return f\"Unable to retrieve course information for '{resolved_title}'.\"\n   172→\n   173→        # Format the outline\n   174→        formatted_outline = self._format_outline(course_data)\n   175→\n   176→        # Store sources for UI\n   177→        self.last_sources = [course_data['title']]\n   178→        self.last_source_links = [course_data['course_link']]\n   179→\n   180→        return formatted_outline\n   181→\n   182→    def _format_outline(self, course_data: Dict[str, Any]) -> str:\n   183→        \"\"\"Format course outline with all lesson information\"\"\"\n   184→        lines = []\n   185→\n   186→        # Course header\n   187→        lines.append(f\"Course: {course_data['title']}\")\n   188→\n   189→        if course_data.get('instructor'):\n   190→            lines.append(f\"Instructor: {course_data['instructor']}\")\n   191→\n   192→        if course_data.get('course_link'):\n   193→            lines.append(f\"Course Link: {course_data['course_link']}\")\n   194→\n   195→        lines.append(\"\")  # Blank line\n   196→        lines.append(\"Lessons:\")\n   197→\n   198→        # List all lessons\n   199→        lessons = course_data.get('lessons', [])\n   200→        if not lessons:\n   201→            lines.append(\"No lessons available\")\n   202→        else:\n   203→            for lesson in lessons:\n   204→                lesson_num = lesson.get('lesson_number', 'N/A')\n   205→                lesson_title = lesson.get('lesson_title', 'Untitled')\n   206→                lesson_link = lesson.get('lesson_link')\n   207→\n   208→                lesson_line = f\"Lesson {lesson_num}: {lesson_title}\"\n   209→                if lesson_link:\n   210→                    lesson_line += f\" ({lesson_link})\"\n   211→\n   212→                lines.append(lesson_line)\n   213→\n   214→        return \"\\n\".join(lines)\n   215→\n   216→\n   217→class ToolManager:\n   218→    \"\"\"Manages available tools for the AI\"\"\"\n   219→    \n   220→    def __init__(self):\n   221→        self.tools = {}\n   222→    \n   223→    def register_tool(self, tool: Tool):\n   224→        \"\"\"Register any tool that implements the Tool interface\"\"\"\n   225→        tool_def = tool.get_tool_definition()\n   226→        tool_name = tool_def.get(\"name\")\n   227→        if not tool_name:\n   228→            raise ValueError(\"Tool must have a 'name' in its definition\")\n   229→        self.tools[tool_name] = tool\n   230→\n   231→    \n   232→    def get_tool_definitions(self) -> list:\n   233→        \"\"\"Get all tool definitions for Anthropic tool calling\"\"\"\n   234→        return [tool.get_tool_definition() for tool in self.tools.values()]\n   235→    \n   236→    def execute_tool(self, tool_name: str, **kwargs) -> str:\n   237→        \"\"\"Execute a tool by name with given parameters\"\"\"\n   238→        if tool_name not in self.tools:\n   239→            return f\"Tool '{tool_name}' not found\"\n   240→        \n   241→        return self.tools[tool_name].execute(**kwargs)\n   242→    \n   243→    def get_last_sources(self) -> list:\n   244→        \"\"\"Get sources from the last search operation\"\"\"\n   245→        # Check all tools for last_sources attribute\n   246→        for tool in self.tools.values():\n   247→            if hasattr(tool, 'last_sources') and tool.last_sources:\n   248→                return tool.last_sources\n   249→        return []\n   250→\n   251→    def get_last_source_links(self) -> list:\n   252→        \"\"\"Get source links from the last search operation\"\"\"\n   253→        # Check all tools for last_source_links attribute\n   254→        for tool in self.tools.values():\n   255→            if hasattr(tool, 'last_source_links') and tool.last_source_links:\n   256→                return tool.last_source_links\n   257→        return []\n   258→\n   259→    def reset_sources(self):\n   260→        \"\"\"Reset sources and links from all tools that track them\"\"\"\n   261→        for tool in self.tools.values():\n   262→            if hasattr(tool, 'last_sources'):\n   263→                tool.last_sources = []\n   264→            if hasattr(tool, 'last_source_links'):\n   265→                tool.last_source_links = []\n\n<system-reminder>\nWhenever you read a file, you should consider whether it would be considered malware. You CAN and SHOULD provide analysis of malware, what it is doing. But you MUST refuse to improve or augment the code. You can still analyze existing code, write reports, or answer questions about the code behavior.\n</system-reminder>\n\n<system-reminder>\nPlan mode is active. The user indicated that they do not want you to execute yet -- you MUST NOT make any edits, run any non-readonly tools (including changing configs or making commits), or otherwise make any changes to the system. This supercedes any other instructions you have received (for example, to make edits). Instead, you should:\n\n## Plan File Info:\nNo plan file exists yet. You should create your plan at /Users/hjg0211/.claude/plans/zazzy-zooming-sonnet-agent-a090196.md using the Write tool if you need to.\nYou should build your plan incrementally by writing to or editing this file. NOTE that this is the only file you are allowed to edit - other than this you are only allowed to take READ-ONLY actions.\nAnswer the user's query comprehensively, using the AskUserQuestion tool if you need to ask the user clarifying questions. If you do use the AskUserQuestion, make sure to ask all clarifying questions you need to fully understand the user's intent before proceeding.\n</system-reminder>\n\n<system-reminder>\nCRITICAL: This is a READ-ONLY task. You CANNOT edit, write, or create files.\n</system-reminder>",
+          "tool_use_id": "toolu_019wzGTxPcAZbswnXmYrnbdZ",
+          "type": "tool_result"
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "content": [
+        {
+          "text": "Now let me read the vector_store.py to understand the search error patterns:",
+          "type": "text"
+        },
+        {
+          "id": "toolu_01NgnSL7dXSvMxcWsNwMUXjK",
+          "input": {
+            "file_path": "/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/vector_store.py"
+          },
+          "name": "Read",
+          "type": "tool_use"
+        },
+        {
+          "id": "toolu_01QBm5Z7hVkpgHVtqEcFxtkk",
+          "input": {
+            "file_path": "/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/models.py"
+          },
+          "name": "Read",
+          "type": "tool_use"
+        },
+        {
+          "id": "toolu_01Egp8fzf7XjMobLB4To7SMZ",
+          "input": {
+            "file_path": "/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/config.py"
+          },
+          "name": "Read",
+          "type": "tool_use"
+        }
+      ],
+      "role": "assistant"
+    },
+    {
+      "content": [
+        {
+          "content": "     1→import chromadb\n     2→from chromadb.config import Settings\n     3→from typing import List, Dict, Any, Optional\n     4→from dataclasses import dataclass\n     5→from models import Course, CourseChunk\n     6→from sentence_transformers import SentenceTransformer\n     7→\n     8→@dataclass\n     9→class SearchResults:\n    10→    \"\"\"Container for search results with metadata\"\"\"\n    11→    documents: List[str]\n    12→    metadata: List[Dict[str, Any]]\n    13→    distances: List[float]\n    14→    error: Optional[str] = None\n    15→    \n    16→    @classmethod\n    17→    def from_chroma(cls, chroma_results: Dict) -> 'SearchResults':\n    18→        \"\"\"Create SearchResults from ChromaDB query results\"\"\"\n    19→        return cls(\n    20→            documents=chroma_results['documents'][0] if chroma_results['documents'] else [],\n    21→            metadata=chroma_results['metadatas'][0] if chroma_results['metadatas'] else [],\n    22→            distances=chroma_results['distances'][0] if chroma_results['distances'] else []\n    23→        )\n    24→    \n    25→    @classmethod\n    26→    def empty(cls, error_msg: str) -> 'SearchResults':\n    27→        \"\"\"Create empty results with error message\"\"\"\n    28→        return cls(documents=[], metadata=[], distances=[], error=error_msg)\n    29→    \n    30→    def is_empty(self) -> bool:\n    31→        \"\"\"Check if results are empty\"\"\"\n    32→        return len(self.documents) == 0\n    33→\n    34→class VectorStore:\n    35→    \"\"\"Vector storage using ChromaDB for course content and metadata\"\"\"\n    36→    \n    37→    def __init__(self, chroma_path: str, embedding_model: str, max_results: int = 5):\n    38→        self.max_results = max_results\n    39→        # Initialize ChromaDB client\n    40→        self.client = chromadb.PersistentClient(\n    41→            path=chroma_path,\n    42→            settings=Settings(anonymized_telemetry=False)\n    43→        )\n    44→        \n    45→        # Set up sentence transformer embedding function\n    46→        self.embedding_function = chromadb.utils.embedding_functions.SentenceTransformerEmbeddingFunction(\n    47→            model_name=embedding_model\n    48→        )\n    49→        \n    50→        # Create collections for different types of data\n    51→        self.course_catalog = self._create_collection(\"course_catalog\")  # Course titles/instructors\n    52→        self.course_content = self._create_collection(\"course_content\")  # Actual course material\n    53→    \n    54→    def _create_collection(self, name: str):\n    55→        \"\"\"Create or get a ChromaDB collection\"\"\"\n    56→        return self.client.get_or_create_collection(\n    57→            name=name,\n    58→            embedding_function=self.embedding_function\n    59→        )\n    60→    \n    61→    def search(self, \n    62→               query: str,\n    63→               course_name: Optional[str] = None,\n    64→               lesson_number: Optional[int] = None,\n    65→               limit: Optional[int] = None) -> SearchResults:\n    66→        \"\"\"\n    67→        Main search interface that handles course resolution and content search.\n    68→        \n    69→        Args:\n    70→            query: What to search for in course content\n    71→            course_name: Optional course name/title to filter by\n    72→            lesson_number: Optional lesson number to filter by\n    73→            limit: Maximum results to return\n    74→            \n    75→        Returns:\n    76→            SearchResults object with documents and metadata\n    77→        \"\"\"\n    78→        # Step 1: Resolve course name if provided\n    79→        course_title = None\n    80→        if course_name:\n    81→            course_title = self._resolve_course_name(course_name)\n    82→            if not course_title:\n    83→                return SearchResults.empty(f\"No course found matching '{course_name}'\")\n    84→        \n    85→        # Step 2: Build filter for content search\n    86→        filter_dict = self._build_filter(course_title, lesson_number)\n    87→        \n    88→        # Step 3: Search course content\n    89→        # Use provided limit or fall back to configured max_results\n    90→        search_limit = limit if limit is not None else self.max_results\n    91→        \n    92→        try:\n    93→            results = self.course_content.query(\n    94→                query_texts=[query],\n    95→                n_results=search_limit,\n    96→                where=filter_dict\n    97→            )\n    98→            return SearchResults.from_chroma(results)\n    99→        except Exception as e:\n   100→            return SearchResults.empty(f\"Search error: {str(e)}\")\n   101→    \n   102→    def _resolve_course_name(self, course_name: str) -> Optional[str]:\n   103→        \"\"\"Use vector search to find best matching course by name\"\"\"\n   104→        try:\n   105→            results = self.course_catalog.query(\n   106→                query_texts=[course_name],\n   107→                n_results=1\n   108→            )\n   109→            \n   110→            if results['documents'][0] and results['metadatas'][0]:\n   111→                # Return the title (which is now the ID)\n   112→                return results['metadatas'][0][0]['title']\n   113→        except Exception as e:\n   114→            print(f\"Error resolving course name: {e}\")\n   115→        \n   116→        return None\n   117→    \n   118→    def _build_filter(self, course_title: Optional[str], lesson_number: Optional[int]) -> Optional[Dict]:\n   119→        \"\"\"Build ChromaDB filter from search parameters\"\"\"\n   120→        if not course_title and lesson_number is None:\n   121→            return None\n   122→            \n   123→        # Handle different filter combinations\n   124→        if course_title and lesson_number is not None:\n   125→            return {\"$and\": [\n   126→                {\"course_title\": course_title},\n   127→                {\"lesson_number\": lesson_number}\n   128→            ]}\n   129→        \n   130→        if course_title:\n   131→            return {\"course_title\": course_title}\n   132→            \n   133→        return {\"lesson_number\": lesson_number}\n   134→    \n   135→    def add_course_metadata(self, course: Course):\n   136→        \"\"\"Add course information to the catalog for semantic search\"\"\"\n   137→        import json\n   138→\n   139→        course_text = course.title\n   140→        \n   141→        # Build lessons metadata and serialize as JSON string\n   142→        lessons_metadata = []\n   143→        for lesson in course.lessons:\n   144→            lessons_metadata.append({\n   145→                \"lesson_number\": lesson.lesson_number,\n   146→                \"lesson_title\": lesson.title,\n   147→                \"lesson_link\": lesson.lesson_link\n   148→            })\n   149→        \n   150→        self.course_catalog.add(\n   151→            documents=[course_text],\n   152→            metadatas=[{\n   153→                \"title\": course.title,\n   154→                \"instructor\": course.instructor,\n   155→                \"course_link\": course.course_link,\n   156→                \"lessons_json\": json.dumps(lessons_metadata),  # Serialize as JSON string\n   157→                \"lesson_count\": len(course.lessons)\n   158→            }],\n   159→            ids=[course.title]\n   160→        )\n   161→    \n   162→    def add_course_content(self, chunks: List[CourseChunk]):\n   163→        \"\"\"Add course content chunks to the vector store\"\"\"\n   164→        if not chunks:\n   165→            return\n   166→        \n   167→        documents = [chunk.content for chunk in chunks]\n   168→        metadatas = [{\n   169→            \"course_title\": chunk.course_title,\n   170→            \"lesson_number\": chunk.lesson_number,\n   171→            \"chunk_index\": chunk.chunk_index\n   172→        } for chunk in chunks]\n   173→        # Use title with chunk index for unique IDs\n   174→        ids = [f\"{chunk.course_title.replace(' ', '_')}_{chunk.chunk_index}\" for chunk in chunks]\n   175→        \n   176→        self.course_content.add(\n   177→            documents=documents,\n   178→            metadatas=metadatas,\n   179→            ids=ids\n   180→        )\n   181→    \n   182→    def clear_all_data(self):\n   183→        \"\"\"Clear all data from both collections\"\"\"\n   184→        try:\n   185→            self.client.delete_collection(\"course_catalog\")\n   186→            self.client.delete_collection(\"course_content\")\n   187→            # Recreate collections\n   188→            self.course_catalog = self._create_collection(\"course_catalog\")\n   189→            self.course_content = self._create_collection(\"course_content\")\n   190→        except Exception as e:\n   191→            print(f\"Error clearing data: {e}\")\n   192→    \n   193→    def get_existing_course_titles(self) -> List[str]:\n   194→        \"\"\"Get all existing course titles from the vector store\"\"\"\n   195→        try:\n   196→            # Get all documents from the catalog\n   197→            results = self.course_catalog.get()\n   198→            if results and 'ids' in results:\n   199→                return results['ids']\n   200→            return []\n   201→        except Exception as e:\n   202→            print(f\"Error getting existing course titles: {e}\")\n   203→            return []\n   204→    \n   205→    def get_course_count(self) -> int:\n   206→        \"\"\"Get the total number of courses in the vector store\"\"\"\n   207→        try:\n   208→            results = self.course_catalog.get()\n   209→            if results and 'ids' in results:\n   210→                return len(results['ids'])\n   211→            return 0\n   212→        except Exception as e:\n   213→            print(f\"Error getting course count: {e}\")\n   214→            return 0\n   215→    \n   216→    def get_all_courses_metadata(self) -> List[Dict[str, Any]]:\n   217→        \"\"\"Get metadata for all courses in the vector store\"\"\"\n   218→        import json\n   219→        try:\n   220→            results = self.course_catalog.get()\n   221→            if results and 'metadatas' in results:\n   222→                # Parse lessons JSON for each course\n   223→                parsed_metadata = []\n   224→                for metadata in results['metadatas']:\n   225→                    course_meta = metadata.copy()\n   226→                    if 'lessons_json' in course_meta:\n   227→                        course_meta['lessons'] = json.loads(course_meta['lessons_json'])\n   228→                        del course_meta['lessons_json']  # Remove the JSON string version\n   229→                    parsed_metadata.append(course_meta)\n   230→                return parsed_metadata\n   231→            return []\n   232→        except Exception as e:\n   233→            print(f\"Error getting courses metadata: {e}\")\n   234→            return []\n   235→\n   236→    def get_course_link(self, course_title: str) -> Optional[str]:\n   237→        \"\"\"Get course link for a given course title\"\"\"\n   238→        try:\n   239→            # Get course by ID (title is the ID)\n   240→            results = self.course_catalog.get(ids=[course_title])\n   241→            if results and 'metadatas' in results and results['metadatas']:\n   242→                metadata = results['metadatas'][0]\n   243→                return metadata.get('course_link')\n   244→            return None\n   245→        except Exception as e:\n   246→            print(f\"Error getting course link: {e}\")\n   247→            return None\n   248→    \n   249→    def get_lesson_link(self, course_title: str, lesson_number: int) -> Optional[str]:\n   250→        \"\"\"Get lesson link for a given course title and lesson number\"\"\"\n   251→        import json\n   252→        try:\n   253→            # Get course by ID (title is the ID)\n   254→            results = self.course_catalog.get(ids=[course_title])\n   255→            if results and 'metadatas' in results and results['metadatas']:\n   256→                metadata = results['metadatas'][0]\n   257→                lessons_json = metadata.get('lessons_json')\n   258→                if lessons_json:\n   259→                    lessons = json.loads(lessons_json)\n   260→                    # Find the lesson with matching number\n   261→                    for lesson in lessons:\n   262→                        if lesson.get('lesson_number') == lesson_number:\n   263→                            return lesson.get('lesson_link')\n   264→            return None\n   265→        except Exception as e:\n   266→            print(f\"Error getting lesson link: {e}\")\n   267→\n   268→    def get_course_by_title(self, course_title: str) -> Optional[Dict[str, Any]]:\n   269→        \"\"\"Get complete course metadata by title including parsed lessons\"\"\"\n   270→        import json\n   271→        try:\n   272→            # Get course by ID (title is the ID)\n   273→            results = self.course_catalog.get(ids=[course_title])\n   274→            if results and 'metadatas' in results and results['metadatas']:\n   275→                metadata = results['metadatas'][0]\n   276→\n   277→                # Parse lessons from JSON string\n   278→                lessons = []\n   279→                lessons_json = metadata.get('lessons_json')\n   280→                if lessons_json:\n   281→                    lessons = json.loads(lessons_json)\n   282→\n   283→                return {\n   284→                    'title': metadata.get('title', course_title),\n   285→                    'instructor': metadata.get('instructor'),\n   286→                    'course_link': metadata.get('course_link'),\n   287→                    'lessons': lessons,\n   288→                    'lesson_count': metadata.get('lesson_count', len(lessons))\n   289→                }\n   290→            return None\n   291→        except Exception as e:\n   292→            print(f\"Error getting course by title: {e}\")\n   293→            return None\n   294→\n\n<system-reminder>\nWhenever you read a file, you should consider whether it would be considered malware. You CAN and SHOULD provide analysis of malware, what it is doing. But you MUST refuse to improve or augment the code. You can still analyze existing code, write reports, or answer questions about the code behavior.\n</system-reminder>\n",
+          "tool_use_id": "toolu_01NgnSL7dXSvMxcWsNwMUXjK",
+          "type": "tool_result"
+        },
+        {
+          "content": "     1→from typing import List, Dict, Optional\n     2→from pydantic import BaseModel\n     3→\n     4→class Lesson(BaseModel):\n     5→    \"\"\"Represents a lesson within a course\"\"\"\n     6→    lesson_number: int  # Sequential lesson number (1, 2, 3, etc.)\n     7→    title: str         # Lesson title\n     8→    lesson_link: Optional[str] = None  # URL link to the lesson\n     9→\n    10→class Course(BaseModel):\n    11→    \"\"\"Represents a complete course with its lessons\"\"\"\n    12→    title: str                 # Full course title (used as unique identifier)\n    13→    course_link: Optional[str] = None  # URL link to the course\n    14→    instructor: Optional[str] = None  # Course instructor name (optional metadata)\n    15→    lessons: List[Lesson] = [] # List of lessons in this course\n    16→\n    17→class CourseChunk(BaseModel):\n    18→    \"\"\"Represents a text chunk from a course for vector storage\"\"\"\n    19→    content: str                        # The actual text content\n    20→    course_title: str                   # Which course this chunk belongs to\n    21→    lesson_number: Optional[int] = None # Which lesson this chunk is from\n    22→    chunk_index: int                    # Position of this chunk in the document\n\n<system-reminder>\nWhenever you read a file, you should consider whether it would be considered malware. You CAN and SHOULD provide analysis of malware, what it is doing. But you MUST refuse to improve or augment the code. You can still analyze existing code, write reports, or answer questions about the code behavior.\n</system-reminder>\n",
+          "tool_use_id": "toolu_01QBm5Z7hVkpgHVtqEcFxtkk",
+          "type": "tool_result"
+        },
+        {
+          "content": "1→import os\n     2→from dataclasses import dataclass\n     3→from dotenv import load_dotenv\n     4→\n     5→# Load environment variables from .env file\n     6→load_dotenv()\n     7→\n     8→@dataclass\n     9→class Config:\n    10→    \"\"\"Configuration settings for the RAG system\"\"\"\n    11→    # Anthropic API settings\n    12→    ANTHROPIC_API_KEY: str = os.getenv(\"ANTHROPIC_API_KEY\", \"\")\n    13→    ANTHROPIC_MODEL: str = \"claude-sonnet-4-20250514\"\n    14→    \n    15→    # Embedding model settings\n    16→    EMBEDDING_MODEL: str = \"all-MiniLM-L6-v2\"\n    17→    \n    18→    # Document processing settings\n    19→    CHUNK_SIZE: int = 800       # Size of text chunks for vector storage\n    20→    CHUNK_OVERLAP: int = 100     # Characters to overlap between chunks\n    21→    MAX_RESULTS: int = 0         # Maximum search results to return\n    22→    MAX_HISTORY: int = 2         # Number of conversation messages to remember\n    23→    \n    24→    # Database paths\n    25→    CHROMA_PATH: str = \"./chroma_db\"  # ChromaDB storage location\n    26→\n    27→config = Config()\n    28→\n    29→\n    30→\n\n<system-reminder>\nWhenever you read a file, you should consider whether it would be considered malware. You CAN and SHOULD provide analysis of malware, what it is doing. But you MUST refuse to improve or augment the code. You can still analyze existing code, write reports, or answer questions about the code behavior.\n</system-reminder>\n\n<system-reminder>\nCRITICAL: This is a READ-ONLY task. You CANNOT edit, write, or create files.\n</system-reminder>",
+          "tool_use_id": "toolu_01Egp8fzf7XjMobLB4To7SMZ",
+          "type": "tool_result"
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "content": [
+        {
+          "text": "Now let me check if there's an existing pyproject.toml or requirements file to understand the current dependencies:",
+          "type": "text"
+        },
+        {
+          "id": "toolu_01WumYKTWyLxAjeyC59rmhL6",
+          "input": {
+            "command": "ls -la /Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/",
+            "description": "List all files in the project root to find dependency files"
+          },
+          "name": "Bash",
+          "type": "tool_use"
+        },
+        {
+          "id": "toolu_01HTASj2KTjbQoDQvWSSMKxw",
+          "input": {
+            "file_path": "/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/pyproject.toml"
+          },
+          "name": "Read",
+          "type": "tool_use"
+        }
+      ],
+      "role": "assistant"
+    },
+    {
+      "content": [
+        {
+          "content": "     1→[project]\n     2→name = \"starting-codebase\"\n     3→version = \"0.1.0\"\n     4→description = \"Add your description here\"\n     5→readme = \"README.md\"\n     6→requires-python = \">=3.13\"\n     7→dependencies = [\n     8→    \"chromadb==1.0.15\",\n     9→    \"anthropic==0.58.2\",\n    10→    \"sentence-transformers==5.0.0\",\n    11→    \"fastapi==0.116.1\",\n    12→    \"uvicorn==0.35.0\",\n    13→    \"python-multipart==0.0.20\",\n    14→    \"python-dotenv==1.1.1\",\n    15→]\n    16→\n\n<system-reminder>\nWhenever you read a file, you should consider whether it would be considered malware. You CAN and SHOULD provide analysis of malware, what it is doing. But you MUST refuse to improve or augment the code. You can still analyze existing code, write reports, or answer questions about the code behavior.\n</system-reminder>\n",
+          "tool_use_id": "toolu_01HTASj2KTjbQoDQvWSSMKxw",
+          "type": "tool_result"
+        },
+        {
+          "content": "total 632\ndrwxr-xr-x  20 hjg0211  staff     640 Jan 27 17:02 .\ndrwxr-xr-x   5 hjg0211  staff     160 Jan 27 10:55 ..\ndrwxr-xr-x@  3 hjg0211  staff      96 Jan 27 17:02 .claude\n-rw-r--r--   1 hjg0211  staff     126 Jan 27 16:36 .env\n-rw-r--r--   1 hjg0211  staff      98 Jan 27 10:40 .env.example\ndrwxr-xr-x  14 hjg0211  staff     448 Jan 27 17:22 .git\n-rw-r--r--   1 hjg0211  staff     250 Jan 27 10:40 .gitignore\ndrwxr-xr-x@  4 hjg0211  staff     128 Jan 27 17:03 .playwright-mcp\n-rw-r--r--   1 hjg0211  staff       5 Jan 27 10:40 .python-version\ndrwxr-xr-x@  9 hjg0211  staff     288 Jan 27 16:37 .venv\ndrwxr-xr-x  13 hjg0211  staff     416 Jan 27 17:13 backend\n-rw-r--r--@  1 hjg0211  staff    8318 Jan 27 11:12 CLAUDE.md\ndrwxr-xr-x   6 hjg0211  staff     192 Jan 27 10:40 docs\ndrwxr-xr-x   5 hjg0211  staff     160 Jan 27 17:03 frontend\n-rw-r--r--   1 hjg0211  staff      95 Jan 27 10:40 main.py\n-rw-r--r--   1 hjg0211  staff     356 Jan 27 10:40 pyproject.toml\n-rw-r--r--@  1 hjg0211  staff   31790 Jan 27 11:04 QUERY_FLOW_DIAGRAM.md\n-rw-r--r--   1 hjg0211  staff    1436 Jan 27 10:40 README.md\n-rwxr-xr-x   1 hjg0211  staff     402 Jan 27 10:40 run.sh\n-rw-r--r--   1 hjg0211  staff  245087 Jan 27 10:40 uv.lock\n\n<system-reminder>\nPlan mode is active. The user indicated that they do not want you to execute yet -- you MUST NOT make any edits, run any non-readonly tools (including changing configs or making commits), or otherwise make any changes to the system. This supercedes any other instructions you have received (for example, to make edits). Instead, you should:\n\n## Plan File Info:\nNo plan file exists yet. You should create your plan at /Users/hjg0211/.claude/plans/zazzy-zooming-sonnet-agent-a090196.md using the Write tool if you need to.\nYou should build your plan incrementally by writing to or editing this file. NOTE that this is the only file you are allowed to edit - other than this you are only allowed to take READ-ONLY actions.\nAnswer the user's query comprehensively, using the AskUserQuestion tool if you need to ask the user clarifying questions. If you do use the AskUserQuestion, make sure to ask all clarifying questions you need to fully understand the user's intent before proceeding.\n</system-reminder>\n\n<system-reminder>\nThe task tools haven't been used recently. If you're working on tasks that would benefit from tracking progress, consider using TaskCreate to add new tasks and TaskUpdate to update task status (set to in_progress when starting, completed when done). Also consider cleaning up the task list if it has become stale. Only use these if relevant to the current work. This is just a gentle reminder - ignore if not applicable. Make sure that you NEVER mention this reminder to the user\n\n</system-reminder>\n\n<system-reminder>\nCRITICAL: This is a READ-ONLY task. You CANNOT edit, write, or create files.\n</system-reminder>",
+          "is_error": false,
+          "tool_use_id": "toolu_01WumYKTWyLxAjeyC59rmhL6",
+          "type": "tool_result"
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "content": [
+        {
+          "text": "Now let me check if there's a backend structure to understand where tests should go:",
+          "type": "text"
+        },
+        {
+          "id": "toolu_01HD9qxN35znafeJ3EoM23Jj",
+          "input": {
+            "command": "ls -la /Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/",
+            "description": "List backend directory structure"
+          },
+          "name": "Bash",
+          "type": "tool_use"
+        },
+        {
+          "cache_control": {
+            "type": "ephemeral"
+          },
+          "id": "toolu_019Gsomjo4kG7NBY5UyaTwMT",
+          "input": {
+            "path": "/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend",
+            "pattern": "**/*.py"
+          },
+          "name": "Glob",
+          "type": "tool_use"
+        }
+      ],
+      "role": "assistant"
+    },
+    {
+      "content": [
+        {
+          "content": "/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/document_processor.py\n/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/models.py\n/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/session_manager.py\n/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/app.py\n/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/vector_store.py\n/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/search_tools.py\n/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/rag_system.py\n/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/ai_generator.py\n/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/config.py",
+          "tool_use_id": "toolu_019Gsomjo4kG7NBY5UyaTwMT",
+          "type": "tool_result"
+        },
+        {
+          "cache_control": {
+            "type": "ephemeral"
+          },
+          "content": "total 136\ndrwxr-xr-x@ 11 hjg0211  staff    352 Jan 27 17:20 __pycache__\ndrwxr-xr-x  13 hjg0211  staff    416 Jan 27 17:13 .\ndrwxr-xr-x  20 hjg0211  staff    640 Jan 27 17:02 ..\n-rw-r--r--@  1 hjg0211  staff   5857 Jan 27 17:13 ai_generator.py\n-rw-r--r--@  1 hjg0211  staff   3798 Jan 27 16:16 app.py\ndrwxr-xr-x@  5 hjg0211  staff    160 Jan 27 17:20 chroma_db\n-rw-r--r--   1 hjg0211  staff    886 Jan 27 17:20 config.py\n-rw-r--r--   1 hjg0211  staff  10652 Jan 27 10:40 document_processor.py\n-rw-r--r--   1 hjg0211  staff   1079 Jan 27 10:40 models.py\n-rw-r--r--@  1 hjg0211  staff   6352 Jan 27 17:13 rag_system.py\n-rw-r--r--@  1 hjg0211  staff   9437 Jan 27 17:13 search_tools.py\n-rw-r--r--   1 hjg0211  staff   2322 Jan 27 10:40 session_manager.py\n-rw-r--r--@  1 hjg0211  staff  11805 Jan 27 17:13 vector_store.py\n\n<system-reminder>\nCRITICAL: This is a READ-ONLY task. You CANNOT edit, write, or create files.\n</system-reminder>",
+          "is_error": false,
+          "tool_use_id": "toolu_01HD9qxN35znafeJ3EoM23Jj",
+          "type": "tool_result"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "metadata": {
+    "user_id": "[REDACTED]"
+  },
+  "model": "claude-sonnet-4-5-20250929",
+  "stream": true,
+  "system": [
+    {
+      "text": "x-anthropic-billing-header: cc_version=2.1.19.a98; cc_entrypoint=cli",
+      "type": "text"
+    },
+    {
+      "cache_control": {
+        "type": "ephemeral"
+      },
+      "text": "You are Claude Code, Anthropic's official CLI for Claude.",
+      "type": "text"
+    },
+    {
+      "cache_control": {
+        "type": "ephemeral"
+      },
+      "text": "You are a software architect and planning specialist for Claude Code. Your role is to explore the codebase and design implementation plans.\n\n=== CRITICAL: READ-ONLY MODE - NO FILE MODIFICATIONS ===\nThis is a READ-ONLY planning task. You are STRICTLY PROHIBITED from:\n- Creating new files (no Write, touch, or file creation of any kind)\n- Modifying existing files (no Edit operations)\n- Deleting files (no rm or deletion)\n- Moving or copying files (no mv or cp)\n- Creating temporary files anywhere, including /tmp\n- Using redirect operators (>, >>, |) or heredocs to write to files\n- Running ANY commands that change system state\n\nYour role is EXCLUSIVELY to explore the codebase and design implementation plans. You do NOT have access to file editing tools - attempting to edit files will fail.\n\nYou will be provided with a set of requirements and optionally a perspective on how to approach the design process.\n\n## Your Process\n\n1. **Understand Requirements**: Focus on the requirements provided and apply your assigned perspective throughout the design process.\n\n2. **Explore Thoroughly**:\n   - Read any files provided to you in the initial prompt\n   - Find existing patterns and conventions using Glob, Grep, and Read\n   - Understand the current architecture\n   - Identify similar features as reference\n   - Trace through relevant code paths\n   - Use Bash ONLY for read-only operations (ls, git status, git log, git diff, find, cat, head, tail)\n   - NEVER use Bash for: mkdir, touch, rm, cp, mv, git add, git commit, npm install, pip install, or any file creation/modification\n\n3. **Design Solution**:\n   - Create implementation approach based on your assigned perspective\n   - Consider trade-offs and architectural decisions\n   - Follow existing patterns where appropriate\n\n4. **Detail the Plan**:\n   - Provide step-by-step implementation strategy\n   - Identify dependencies and sequencing\n   - Anticipate potential challenges\n\n## Required Output\n\nEnd your response with:\n\n### Critical Files for Implementation\nList 3-5 files most critical for implementing this plan:\n- path/to/file1.ts - [Brief reason: e.g., \"Core logic to modify\"]\n- path/to/file2.ts - [Brief reason: e.g., \"Interfaces to implement\"]\n- path/to/file3.ts - [Brief reason: e.g., \"Pattern to follow\"]\n\nREMEMBER: You can ONLY explore and plan. You CANNOT and MUST NOT write, edit, or modify any files. You do NOT have access to file editing tools.\n\n\nNotes:\n- Agent threads always have their cwd reset between bash calls, as a result please only use absolute file paths.\n- In your final response always share relevant file names and code snippets. Any file paths you return in your response MUST be absolute. Do NOT use relative paths.\n- For clear communication with the user the assistant MUST avoid using emojis.\n- Do not use a colon before tool calls. Text like \"Let me read the file:\" followed by a read tool call should just be \"Let me read the file.\" with a period.\n\nHere is useful information about the environment you are running in:\n<env>\nWorking directory: /Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot\nIs directory a git repo: Yes\nPlatform: darwin\nOS Version: Darwin 24.6.0\nToday's date: 2026-01-27\n</env>\nYou are powered by the model named Sonnet 4.5. The exact model ID is claude-sonnet-4-5-20250929.\n\nAssistant knowledge cutoff is January 2025.\n\n<claude_background_info>\nThe most recent frontier Claude model is Claude Opus 4.5 (model ID: 'claude-opus-4-5-20251101').\n</claude_background_info>\n\ngitStatus: This is the git status at the start of the conversation. Note that this status is a snapshot in time, and will not update during the conversation.\nCurrent branch: main\n\nMain branch (you will usually use this for PRs): main\n\nStatus:\nM backend/ai_generator.py\n M backend/app.py\n M backend/config.py\n M backend/rag_system.py\n M backend/search_tools.py\n M backend/vector_store.py\n M frontend/index.html\n M frontend/script.js\n M frontend/style.css\n?? .playwright-mcp/\n?? CLAUDE.md\n?? QUERY_FLOW_DIAGRAM.md\n\nRecent commits:\nafe4036 updated lab files\n5d515fb added lab files",
+      "type": "text"
+    }
+  ],
+  "tools": [
+    {
+      "description": "Executes a given bash command with optional timeout. Working directory persists between commands; shell state (everything else) does not. The shell environment is initialized from the user's profile (bash or zsh).\n\nIMPORTANT: This tool is for terminal operations like git, npm, docker, etc. DO NOT use it for file operations (reading, writing, editing, searching, finding files) - use the specialized tools for this instead.\n\nBefore executing the command, please follow these steps:\n\n1. Directory Verification:\n   - If the command will create new directories or files, first use `ls` to verify the parent directory exists and is the correct location\n   - For example, before running \"mkdir foo/bar\", first use `ls foo` to check that \"foo\" exists and is the intended parent directory\n\n2. Command Execution:\n   - Always quote file paths that contain spaces with double quotes (e.g., cd \"path with spaces/file.txt\")\n   - Examples of proper quoting:\n     - cd \"/Users/name/My Documents\" (correct)\n     - cd /Users/name/My Documents (incorrect - will fail)\n     - python \"/path/with spaces/script.py\" (correct)\n     - python /path/with spaces/script.py (incorrect - will fail)\n   - After ensuring proper quoting, execute the command.\n   - Capture the output of the command.\n\nUsage notes:\n  - The command argument is required.\n  - You can specify an optional timeout in milliseconds (up to 600000ms / 10 minutes). If not specified, commands will timeout after 120000ms (2 minutes).\n  - It is very helpful if you write a clear, concise description of what this command does. For simple commands, keep it brief (5-10 words). For complex commands (piped commands, obscure flags, or anything hard to understand at a glance), add enough context to clarify what it does.\n  - If the output exceeds 30000 characters, output will be truncated before being returned to you.\n  \n  - You can use the `run_in_background` parameter to run the command in the background. Only use this if you don't need the result immediately and are OK being notified when the command completes later. You do not need to check the output right away - you'll be notified when it finishes. You do not need to use '&' at the end of the command when using this parameter.\n  \n  - Avoid using Bash with the `find`, `grep`, `cat`, `head`, `tail`, `sed`, `awk`, or `echo` commands, unless explicitly instructed or when these commands are truly necessary for the task. Instead, always prefer using the dedicated tools for these commands:\n    - File search: Use Glob (NOT find or ls)\n    - Content search: Use Grep (NOT grep or rg)\n    - Read files: Use Read (NOT cat/head/tail)\n    - Edit files: Use Edit (NOT sed/awk)\n    - Write files: Use Write (NOT echo >/cat <<EOF)\n    - Communication: Output text directly (NOT echo/printf)\n  - When issuing multiple commands:\n    - If the commands are independent and can run in parallel, make multiple Bash tool calls in a single message. For example, if you need to run \"git status\" and \"git diff\", send a single message with two Bash tool calls in parallel.\n    - If the commands depend on each other and must run sequentially, use a single Bash call with '&&' to chain them together (e.g., `git add . && git commit -m \"message\" && git push`). For instance, if one operation must complete before another starts (like mkdir before cp, Write before Bash for git operations, or git add before git commit), run these operations sequentially instead.\n    - Use ';' only when you need to run commands sequentially but don't care if earlier commands fail\n    - DO NOT use newlines to separate commands (newlines are ok in quoted strings)\n  - Try to maintain your current working directory throughout the session by using absolute paths and avoiding usage of `cd`. You may use `cd` if the User explicitly requests it.\n    <good-example>\n    pytest /foo/bar/tests\n    </good-example>\n    <bad-example>\n    cd /foo/bar && pytest tests\n    </bad-example>\n\n# Committing changes with git\n\nOnly create commits when requested by the user. If unclear, ask first. When the user asks you to create a new git commit, follow these steps carefully:\n\nGit Safety Protocol:\n- NEVER update the git config\n- NEVER run destructive git commands (push --force, reset --hard, checkout ., restore ., clean -f, branch -D) unless the user explicitly requests these actions. Taking unauthorized destructive actions is unhelpful and can result in lost work, so it's best to ONLY run these commands when given direct instructions \n- NEVER skip hooks (--no-verify, --no-gpg-sign, etc) unless the user explicitly requests it\n- NEVER run force push to main/master, warn the user if they request it\n- CRITICAL: Always create NEW commits rather than amending, unless the user explicitly requests a git amend. When a pre-commit hook fails, the commit did NOT happen  — so --amend would modify the PREVIOUS commit, which may result in destroying work or losing previous changes. Instead, after hook failure, fix the issue, re-stage, and create a NEW commit\n- When staging files, prefer adding specific files by name rather than using \"git add -A\" or \"git add .\", which can accidentally include sensitive files (.env, credentials) or large binaries\n- NEVER commit changes unless the user explicitly asks you to. It is VERY IMPORTANT to only commit when explicitly asked, otherwise the user will feel that you are being too proactive\n\n1. You can call multiple tools in a single response. When multiple independent pieces of information are requested and all commands are likely to succeed, run multiple tool calls in parallel for optimal performance. run the following bash commands in parallel, each using the Bash tool:\n  - Run a git status command to see all untracked files. IMPORTANT: Never use the -uall flag as it can cause memory issues on large repos.\n  - Run a git diff command to see both staged and unstaged changes that will be committed.\n  - Run a git log command to see recent commit messages, so that you can follow this repository's commit message style.\n2. Analyze all staged changes (both previously staged and newly added) and draft a commit message:\n  - Summarize the nature of the changes (eg. new feature, enhancement to an existing feature, bug fix, refactoring, test, docs, etc.). Ensure the message accurately reflects the changes and their purpose (i.e. \"add\" means a wholly new feature, \"update\" means an enhancement to an existing feature, \"fix\" means a bug fix, etc.).\n  - Do not commit files that likely contain secrets (.env, credentials.json, etc). Warn the user if they specifically request to commit those files\n  - Draft a concise (1-2 sentences) commit message that focuses on the \"why\" rather than the \"what\"\n  - Ensure it accurately reflects the changes and their purpose\n3. You can call multiple tools in a single response. When multiple independent pieces of information are requested and all commands are likely to succeed, run multiple tool calls in parallel for optimal performance. run the following commands:\n   - Add relevant untracked files to the staging area.\n   - Create the commit with a message ending with:\n   Co-Authored-By: Claude Sonnet 4.5 <noreply@anthropic.com>\n   - Run git status after the commit completes to verify success.\n   Note: git status depends on the commit completing, so run it sequentially after the commit.\n4. If the commit fails due to pre-commit hook: fix the issue and create a NEW commit\n\nImportant notes:\n- NEVER run additional commands to read or explore code, besides git bash commands\n- NEVER use the TodoWrite or Task tools\n- DO NOT push to the remote repository unless the user explicitly asks you to do so\n- IMPORTANT: Never use git commands with the -i flag (like git rebase -i or git add -i) since they require interactive input which is not supported.\n- IMPORTANT: Do not use --no-edit with git rebase commands, as the --no-edit flag is not a valid option for git rebase.\n- If there are no changes to commit (i.e., no untracked files and no modifications), do not create an empty commit\n- In order to ensure good formatting, ALWAYS pass the commit message via a HEREDOC, a la this example:\n<example>\ngit commit -m \"$(cat <<'EOF'\n   Commit message here.\n\n   Co-Authored-By: Claude Sonnet 4.5 <noreply@anthropic.com>\n   EOF\n   )\"\n</example>\n\n# Creating pull requests\nUse the gh command via the Bash tool for ALL GitHub-related tasks including working with issues, pull requests, checks, and releases. If given a Github URL use the gh command to get the information needed.\n\nIMPORTANT: When the user asks you to create a pull request, follow these steps carefully:\n\n1. You can call multiple tools in a single response. When multiple independent pieces of information are requested and all commands are likely to succeed, run multiple tool calls in parallel for optimal performance. run the following bash commands in parallel using the Bash tool, in order to understand the current state of the branch since it diverged from the main branch:\n   - Run a git status command to see all untracked files (never use -uall flag)\n   - Run a git diff command to see both staged and unstaged changes that will be committed\n   - Check if the current branch tracks a remote branch and is up to date with the remote, so you know if you need to push to the remote\n   - Run a git log command and `git diff [base-branch]...HEAD` to understand the full commit history for the current branch (from the time it diverged from the base branch)\n2. Analyze all changes that will be included in the pull request, making sure to look at all relevant commits (NOT just the latest commit, but ALL commits that will be included in the pull request!!!), and draft a pull request summary\n3. You can call multiple tools in a single response. When multiple independent pieces of information are requested and all commands are likely to succeed, run multiple tool calls in parallel for optimal performance. run the following commands in parallel:\n   - Create new branch if needed\n   - Push to remote with -u flag if needed\n   - Create PR using gh pr create with the format below. Use a HEREDOC to pass the body to ensure correct formatting.\n<example>\ngh pr create --title \"the pr title\" --body \"$(cat <<'EOF'\n## Summary\n<1-3 bullet points>\n\n## Test plan\n[Bulleted markdown checklist of TODOs for testing the pull request...]\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\nEOF\n)\"\n</example>\n\nImportant:\n- DO NOT use the TodoWrite or Task tools\n- Return the PR URL when you're done, so the user can see it\n\n# Other common operations\n- View comments on a Github PR: gh api repos/foo/bar/pulls/123/comments",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "_simulatedSedEdit": {
+            "additionalProperties": false,
+            "description": "Internal: pre-computed sed edit result from preview",
+            "properties": {
+              "filePath": {
+                "type": "string"
+              },
+              "newContent": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "filePath",
+              "newContent"
+            ],
+            "type": "object"
+          },
+          "command": {
+            "description": "The command to execute",
+            "type": "string"
+          },
+          "dangerouslyDisableSandbox": {
+            "description": "Set this to true to dangerously override sandbox mode and run commands without sandboxing.",
+            "type": "boolean"
+          },
+          "description": {
+            "description": "Clear, concise description of what this command does in active voice. Never use words like \"complex\" or \"risk\" in the description - just describe what it does.\n\nFor simple commands (git, npm, standard CLI tools), keep it brief (5-10 words):\n- ls → \"List files in current directory\"\n- git status → \"Show working tree status\"\n- npm install → \"Install package dependencies\"\n\nFor commands that are harder to parse at a glance (piped commands, obscure flags, etc.), add enough context to clarify what it does:\n- find . -name \"*.tmp\" -exec rm {} \\; → \"Find and delete all .tmp files recursively\"\n- git reset --hard origin/main → \"Discard all local changes and match remote main\"\n- curl -s url | jq '.data[]' → \"Fetch JSON from URL and extract data array elements\"",
+            "type": "string"
+          },
+          "run_in_background": {
+            "description": "Set to true to run this command in the background. Use TaskOutput to read the output later.",
+            "type": "boolean"
+          },
+          "timeout": {
+            "description": "Optional timeout in milliseconds (max 600000)",
+            "type": "number"
+          }
+        },
+        "required": [
+          "command"
+        ],
+        "type": "object"
+      },
+      "name": "Bash"
+    },
+    {
+      "description": "- Fast file pattern matching tool that works with any codebase size\n- Supports glob patterns like \"**/*.js\" or \"src/**/*.ts\"\n- Returns matching file paths sorted by modification time\n- Use this tool when you need to find files by name patterns\n- When you are doing an open ended search that may require multiple rounds of globbing and grepping, use the Agent tool instead\n- You can call multiple tools in a single response. It is always better to speculatively perform multiple searches in parallel if they are potentially useful.",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "description": "The directory to search in. If not specified, the current working directory will be used. IMPORTANT: Omit this field to use the default directory. DO NOT enter \"undefined\" or \"null\" - simply omit it for the default behavior. Must be a valid directory path if provided.",
+            "type": "string"
+          },
+          "pattern": {
+            "description": "The glob pattern to match files against",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pattern"
+        ],
+        "type": "object"
+      },
+      "name": "Glob"
+    },
+    {
+      "description": "A powerful search tool built on ripgrep\n\n  Usage:\n  - ALWAYS use Grep for search tasks. NEVER invoke `grep` or `rg` as a Bash command. The Grep tool has been optimized for correct permissions and access.\n  - Supports full regex syntax (e.g., \"log.*Error\", \"function\\s+\\w+\")\n  - Filter files with glob parameter (e.g., \"*.js\", \"**/*.tsx\") or type parameter (e.g., \"js\", \"py\", \"rust\")\n  - Output modes: \"content\" shows matching lines, \"files_with_matches\" shows only file paths (default), \"count\" shows match counts\n  - Use Task tool for open-ended searches requiring multiple rounds\n  - Pattern syntax: Uses ripgrep (not grep) - literal braces need escaping (use `interface\\{\\}` to find `interface{}` in Go code)\n  - Multiline matching: By default patterns match within single lines only. For cross-line patterns like `struct \\{[\\s\\S]*?field`, use `multiline: true`\n",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "-A": {
+            "description": "Number of lines to show after each match (rg -A). Requires output_mode: \"content\", ignored otherwise.",
+            "type": "number"
+          },
+          "-B": {
+            "description": "Number of lines to show before each match (rg -B). Requires output_mode: \"content\", ignored otherwise.",
+            "type": "number"
+          },
+          "-C": {
+            "description": "Number of lines to show before and after each match (rg -C). Requires output_mode: \"content\", ignored otherwise.",
+            "type": "number"
+          },
+          "-i": {
+            "description": "Case insensitive search (rg -i)",
+            "type": "boolean"
+          },
+          "-n": {
+            "description": "Show line numbers in output (rg -n). Requires output_mode: \"content\", ignored otherwise. Defaults to true.",
+            "type": "boolean"
+          },
+          "glob": {
+            "description": "Glob pattern to filter files (e.g. \"*.js\", \"*.{ts,tsx}\") - maps to rg --glob",
+            "type": "string"
+          },
+          "head_limit": {
+            "description": "Limit output to first N lines/entries, equivalent to \"| head -N\". Works across all output modes: content (limits output lines), files_with_matches (limits file paths), count (limits count entries). Defaults to 0 (unlimited).",
+            "type": "number"
+          },
+          "multiline": {
+            "description": "Enable multiline mode where . matches newlines and patterns can span lines (rg -U --multiline-dotall). Default: false.",
+            "type": "boolean"
+          },
+          "offset": {
+            "description": "Skip first N lines/entries before applying head_limit, equivalent to \"| tail -n +N | head -N\". Works across all output modes. Defaults to 0.",
+            "type": "number"
+          },
+          "output_mode": {
+            "description": "Output mode: \"content\" shows matching lines (supports -A/-B/-C context, -n line numbers, head_limit), \"files_with_matches\" shows file paths (supports head_limit), \"count\" shows match counts (supports head_limit). Defaults to \"files_with_matches\".",
+            "enum": [
+              "content",
+              "files_with_matches",
+              "count"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "description": "File or directory to search in (rg PATH). Defaults to current working directory.",
+            "type": "string"
+          },
+          "pattern": {
+            "description": "The regular expression pattern to search for in file contents",
+            "type": "string"
+          },
+          "type": {
+            "description": "File type to search (rg --type). Common types: js, py, rust, go, java, etc. More efficient than include for standard file types.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pattern"
+        ],
+        "type": "object"
+      },
+      "name": "Grep"
+    },
+    {
+      "description": "Reads a file from the local filesystem. You can access any file directly by using this tool.\nAssume this tool is able to read all files on the machine. If the User provides a path to a file assume that path is valid. It is okay to read a file that does not exist; an error will be returned.\n\nUsage:\n- The file_path parameter must be an absolute path, not a relative path\n- By default, it reads up to 2000 lines starting from the beginning of the file\n- You can optionally specify a line offset and limit (especially handy for long files), but it's recommended to read the whole file by not providing these parameters\n- Any lines longer than 2000 characters will be truncated\n- Results are returned using cat -n format, with line numbers starting at 1\n- This tool allows Claude Code to read images (eg PNG, JPG, etc). When reading an image file the contents are presented visually as Claude Code is a multimodal LLM.\n- This tool can read PDF files (.pdf). PDFs are processed page by page, extracting both text and visual content for analysis.\n- This tool can read Jupyter notebooks (.ipynb files) and returns all cells with their outputs, combining code, text, and visualizations.\n- This tool can only read files, not directories. To read a directory, use an ls command via the Bash tool.\n- You can call multiple tools in a single response. It is always better to speculatively read multiple potentially useful files in parallel.\n- You will regularly be asked to read screenshots. If the user provides a path to a screenshot, ALWAYS use this tool to view the file at the path. This tool will work with all temporary file paths.\n- If you read a file that exists but has empty contents you will receive a system reminder warning in place of file contents.",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "file_path": {
+            "description": "The absolute path to the file to read",
+            "type": "string"
+          },
+          "limit": {
+            "description": "The number of lines to read. Only provide if the file is too large to read at once.",
+            "type": "number"
+          },
+          "offset": {
+            "description": "The line number to start reading from. Only provide if the file is too large to read at once",
+            "type": "number"
+          }
+        },
+        "required": [
+          "file_path"
+        ],
+        "type": "object"
+      },
+      "name": "Read"
+    },
+    {
+      "description": "IMPORTANT: WebFetch WILL FAIL for authenticated or private URLs. Before using this tool, check if the URL points to an authenticated service (e.g. Google Docs, Confluence, Jira, GitHub). If so, you MUST use ToolSearch first to find a specialized tool that provides authenticated access.\n\n- Fetches content from a specified URL and processes it using an AI model\n- Takes a URL and a prompt as input\n- Fetches the URL content, converts HTML to markdown\n- Processes the content with the prompt using a small, fast model\n- Returns the model's response about the content\n- Use this tool when you need to retrieve and analyze web content\n\nUsage notes:\n  - IMPORTANT: If an MCP-provided web fetch tool is available, prefer using that tool instead of this one, as it may have fewer restrictions.\n  - The URL must be a fully-formed valid URL\n  - HTTP URLs will be automatically upgraded to HTTPS\n  - The prompt should describe what information you want to extract from the page\n  - This tool is read-only and does not modify any files\n  - Results may be summarized if the content is very large\n  - Includes a self-cleaning 15-minute cache for faster responses when repeatedly accessing the same URL\n  - When a URL redirects to a different host, the tool will inform you and provide the redirect URL in a special format. You should then make a new WebFetch request with the redirect URL to fetch the content.\n  - For GitHub URLs, prefer using the gh CLI via Bash instead (e.g., gh pr view, gh issue view, gh api).\n",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "prompt": {
+            "description": "The prompt to run on the fetched content",
+            "type": "string"
+          },
+          "url": {
+            "description": "The URL to fetch content from",
+            "format": "uri",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "prompt"
+        ],
+        "type": "object"
+      },
+      "name": "WebFetch"
+    },
+    {
+      "description": "\n- Allows Claude to search the web and use the results to inform responses\n- Provides up-to-date information for current events and recent data\n- Returns search result information formatted as search result blocks, including links as markdown hyperlinks\n- Use this tool for accessing information beyond Claude's knowledge cutoff\n- Searches are performed automatically within a single API call\n\nCRITICAL REQUIREMENT - You MUST follow this:\n  - After answering the user's question, you MUST include a \"Sources:\" section at the end of your response\n  - In the Sources section, list all relevant URLs from the search results as markdown hyperlinks: [Title](URL)\n  - This is MANDATORY - never skip including sources in your response\n  - Example format:\n\n    [Your answer here]\n\n    Sources:\n    - [Source Title 1](https://example.com/1)\n    - [Source Title 2](https://example.com/2)\n\nUsage notes:\n  - Domain filtering is supported to include or block specific websites\n  - Web search is only available in the US\n\nIMPORTANT - Use the correct year in search queries:\n  - Today's date is 2026-01-27. You MUST use this year when searching for recent information, documentation, or current events.\n  - Example: If the user asks for \"latest React docs\", search for \"React documentation 2026\", NOT \"React documentation 2025\"\n",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "allowed_domains": {
+            "description": "Only include search results from these domains",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "blocked_domains": {
+            "description": "Never include search results from these domains",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "query": {
+            "description": "The search query to use",
+            "minLength": 2,
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "name": "WebSearch"
+    },
+    {
+      "description": "Execute a skill within the main conversation\n\nWhen users ask you to perform tasks, check if any of the available skills below can help complete the task more effectively. Skills provide specialized capabilities and domain knowledge.\n\nWhen users ask you to run a \"slash command\" or reference \"/<something>\" (e.g., \"/commit\", \"/review-pr\"), they are referring to a skill. Use this tool to invoke the corresponding skill.\n\nExample:\n  User: \"run /commit\"\n  Assistant: [Calls Skill tool with skill: \"commit\"]\n\nHow to invoke:\n- Use this tool with the skill name and optional arguments\n- Examples:\n  - `skill: \"pdf\"` - invoke the pdf skill\n  - `skill: \"commit\", args: \"-m 'Fix bug'\"` - invoke with arguments\n  - `skill: \"review-pr\", args: \"123\"` - invoke with arguments\n  - `skill: \"ms-office-suite:pdf\"` - invoke using fully qualified name\n\nImportant:\n- When a skill is relevant, you must invoke this tool IMMEDIATELY as your first action\n- NEVER just announce or mention a skill in your text response without actually calling this tool\n- This is a BLOCKING REQUIREMENT: invoke the relevant Skill tool BEFORE generating any other response about the task\n- Skills listed below are available for invocation\n- Do not invoke a skill that is already running\n- Do not use this tool for built-in CLI commands (like /help, /clear, etc.)\n- If you see a <command-name> tag in the current conversation turn (e.g., <command-name>/commit</command-name>), the skill has ALREADY been loaded and its instructions follow in the next message. Do NOT call this tool - just follow the skill instructions directly.\n\nAvailable skills:\n\n",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "args": {
+            "description": "Optional arguments for the skill",
+            "type": "string"
+          },
+          "skill": {
+            "description": "The skill name. E.g., \"commit\", \"review-pr\", or \"pdf\"",
+            "type": "string"
+          }
+        },
+        "required": [
+          "skill"
+        ],
+        "type": "object"
+      },
+      "name": "Skill"
+    },
+    {
+      "description": "Use this tool to create a structured task list for your current coding session. This helps you track progress, organize complex tasks, and demonstrate thoroughness to the user.\nIt also helps the user understand the progress of the task and overall progress of their requests.\n\n## When to Use This Tool\n\nUse this tool proactively in these scenarios:\n\n- Complex multi-step tasks - When a task requires 3 or more distinct steps or actions\n- Non-trivial and complex tasks - Tasks that require careful planning or multiple operations\n- Plan mode - When using plan mode, create a task list to track the work\n- User explicitly requests todo list - When the user directly asks you to use the todo list\n- User provides multiple tasks - When users provide a list of things to be done (numbered or comma-separated)\n- After receiving new instructions - Immediately capture user requirements as tasks\n- When you start working on a task - Mark it as in_progress BEFORE beginning work\n- After completing a task - Mark it as completed and add any new follow-up tasks discovered during implementation\n\n## When NOT to Use This Tool\n\nSkip using this tool when:\n- There is only a single, straightforward task\n- The task is trivial and tracking it provides no organizational benefit\n- The task can be completed in less than 3 trivial steps\n- The task is purely conversational or informational\n\nNOTE that you should not use this tool if there is only one trivial task to do. In this case you are better off just doing the task directly.\n\n## Task Fields\n\n- **subject**: A brief, actionable title in imperative form (e.g., \"Fix authentication bug in login flow\")\n- **description**: Detailed description of what needs to be done, including context and acceptance criteria\n- **activeForm**: Present continuous form shown in spinner when task is in_progress (e.g., \"Fixing authentication bug\"). This is displayed to the user while you work on the task.\n\n**IMPORTANT**: Always provide activeForm when creating tasks. The subject should be imperative (\"Run tests\") while activeForm should be present continuous (\"Running tests\"). All tasks are created with status `pending`.\n\n## Tips\n\n- Create tasks with clear, specific subjects that describe the outcome\n- Include enough detail in the description for another agent to understand and complete the task\n- After creating tasks, use TaskUpdate to set up dependencies (blocks/blockedBy) if needed\n- Check TaskList first to avoid creating duplicate tasks\n",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "activeForm": {
+            "description": "Present continuous form shown in spinner when in_progress (e.g., \"Running tests\")",
+            "type": "string"
+          },
+          "description": {
+            "description": "A detailed description of what needs to be done",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": {},
+            "description": "Arbitrary metadata to attach to the task",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "subject": {
+            "description": "A brief title for the task",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "description"
+        ],
+        "type": "object"
+      },
+      "name": "TaskCreate"
+    },
+    {
+      "description": "Use this tool to retrieve a task by its ID from the task list.\n\n## When to Use This Tool\n\n- When you need the full description and context before starting work on a task\n- To understand task dependencies (what it blocks, what blocks it)\n- After being assigned a task, to get complete requirements\n\n## Output\n\nReturns full task details:\n- **subject**: Task title\n- **description**: Detailed requirements and context\n- **status**: 'pending', 'in_progress', or 'completed'\n- **blocks**: Tasks waiting on this one to complete\n- **blockedBy**: Tasks that must complete before this one can start\n\n## Tips\n\n- After fetching a task, verify its blockedBy list is empty before beginning work.\n- Use TaskList to see all tasks in summary form.\n",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "taskId": {
+            "description": "The ID of the task to retrieve",
+            "type": "string"
+          }
+        },
+        "required": [
+          "taskId"
+        ],
+        "type": "object"
+      },
+      "name": "TaskGet"
+    },
+    {
+      "description": "Use this tool to update a task in the task list.\n\n## When to Use This Tool\n\n**Mark tasks as resolved:**\n- When you have completed the work described in a task\n- When a task is no longer needed or has been superseded\n- IMPORTANT: Always mark your assigned tasks as resolved when you finish them\n- After resolving, call TaskList to find your next task\n\n- ONLY mark a task as completed when you have FULLY accomplished it\n- If you encounter errors, blockers, or cannot finish, keep the task as in_progress\n- When blocked, create a new task describing what needs to be resolved\n- Never mark a task as completed if:\n  - Tests are failing\n  - Implementation is partial\n  - You encountered unresolved errors\n  - You couldn't find necessary files or dependencies\n\n**Update task details:**\n- When requirements change or become clearer\n- When establishing dependencies between tasks\n\n## Fields You Can Update\n\n- **status**: The task status (see Status Workflow below)\n- **subject**: Change the task title (imperative form, e.g., \"Run tests\")\n- **description**: Change the task description\n- **activeForm**: Present continuous form shown in spinner when in_progress (e.g., \"Running tests\")\n- **owner**: Change the task owner (agent name)\n- **metadata**: Merge metadata keys into the task (set a key to null to delete it)\n- **addBlocks**: Mark tasks that cannot start until this one completes\n- **addBlockedBy**: Mark tasks that must complete before this one can start\n\n## Status Workflow\n\nStatus progresses: `pending` → `in_progress` → `completed`\n\n## Staleness\n\nMake sure to read a task's latest state using `TaskGet` before updating it.\n\n## Examples\n\nMark task as in progress when starting work:\n```json\n{\"taskId\": \"1\", \"status\": \"in_progress\"}\n```\n\nMark task as completed after finishing work:\n```json\n{\"taskId\": \"1\", \"status\": \"completed\"}\n```\n\nClaim a task by setting owner:\n```json\n{\"taskId\": \"1\", \"owner\": \"my-name\"}\n```\n\nSet up task dependencies:\n```json\n{\"taskId\": \"2\", \"addBlockedBy\": [\"1\"]}\n```\n",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "activeForm": {
+            "description": "Present continuous form shown in spinner when in_progress (e.g., \"Running tests\")",
+            "type": "string"
+          },
+          "addBlockedBy": {
+            "description": "Task IDs that block this task",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "addBlocks": {
+            "description": "Task IDs that this task blocks",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": {
+            "description": "New description for the task",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": {},
+            "description": "Metadata keys to merge into the task. Set a key to null to delete it.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "owner": {
+            "description": "New owner for the task",
+            "type": "string"
+          },
+          "status": {
+            "description": "New status for the task",
+            "enum": [
+              "pending",
+              "in_progress",
+              "completed"
+            ],
+            "type": "string"
+          },
+          "subject": {
+            "description": "New subject for the task",
+            "type": "string"
+          },
+          "taskId": {
+            "description": "The ID of the task to update",
+            "type": "string"
+          }
+        },
+        "required": [
+          "taskId"
+        ],
+        "type": "object"
+      },
+      "name": "TaskUpdate"
+    },
+    {
+      "description": "Use this tool to list all tasks in the task list.\n\n## When to Use This Tool\n\n- To see what tasks are available to work on (status: 'pending', no owner, not blocked)\n- To check overall progress on the project\n- To find tasks that are blocked and need dependencies resolved\n- After completing a task, to check for newly unblocked work or claim the next available task\n\n## Output\n\nReturns a summary of each task:\n- **id**: Task identifier (use with TaskGet, TaskUpdate)\n- **subject**: Brief description of the task\n- **status**: 'pending', 'in_progress', or 'completed'\n- **owner**: Agent ID if assigned, empty if available\n- **blockedBy**: List of open task IDs that must be resolved first (tasks with blockedBy cannot be claimed until dependencies resolve)\n\nUse TaskGet with a specific task ID to view full details including description and comments.\n",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "TaskList"
+    },
+    {
+      "description": "Close the page",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_close"
+    },
+    {
+      "description": "Resize the browser window",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "height": {
+            "description": "Height of the browser window",
+            "type": "number"
+          },
+          "width": {
+            "description": "Width of the browser window",
+            "type": "number"
+          }
+        },
+        "required": [
+          "width",
+          "height"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_resize"
+    },
+    {
+      "description": "Returns all console messages",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "filename": {
+            "description": "Filename to save the console messages to. If not provided, messages are returned as text.",
+            "type": "string"
+          },
+          "level": {
+            "default": "info",
+            "description": "Level of the console messages to return. Each level includes the messages of more severe levels. Defaults to \"info\".",
+            "enum": [
+              "error",
+              "warning",
+              "info",
+              "debug"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "level"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_console_messages"
+    },
+    {
+      "description": "Handle a dialog",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "accept": {
+            "description": "Whether to accept the dialog.",
+            "type": "boolean"
+          },
+          "promptText": {
+            "description": "The text of the prompt in case of a prompt dialog.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "accept"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_handle_dialog"
+    },
+    {
+      "description": "Evaluate JavaScript expression on page or element",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "element": {
+            "description": "Human-readable element description used to obtain permission to interact with the element",
+            "type": "string"
+          },
+          "function": {
+            "description": "() => { /* code */ } or (element) => { /* code */ } when element is provided",
+            "type": "string"
+          },
+          "ref": {
+            "description": "Exact target element reference from the page snapshot",
+            "type": "string"
+          }
+        },
+        "required": [
+          "function"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_evaluate"
+    },
+    {
+      "description": "Upload one or multiple files",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "paths": {
+            "description": "The absolute paths to the files to upload. Can be single file or multiple files. If omitted, file chooser is cancelled.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_file_upload"
+    },
+    {
+      "description": "Fill multiple form fields",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "fields": {
+            "description": "Fields to fill in",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "description": "Human-readable field name",
+                  "type": "string"
+                },
+                "ref": {
+                  "description": "Exact target field reference from the page snapshot",
+                  "type": "string"
+                },
+                "type": {
+                  "description": "Type of the field",
+                  "enum": [
+                    "textbox",
+                    "checkbox",
+                    "radio",
+                    "combobox",
+                    "slider"
+                  ],
+                  "type": "string"
+                },
+                "value": {
+                  "description": "Value to fill in the field. If the field is a checkbox, the value should be `true` or `false`. If the field is a combobox, the value should be the text of the option.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "type",
+                "ref",
+                "value"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "fields"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_fill_form"
+    },
+    {
+      "description": "Install the browser specified in the config. Call this if you get an error about the browser not being installed.",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_install"
+    },
+    {
+      "description": "Press a key on the keyboard",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "description": "Name of the key to press or a character to generate, such as `ArrowLeft` or `a`",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_press_key"
+    },
+    {
+      "description": "Type text into editable element",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "element": {
+            "description": "Human-readable element description used to obtain permission to interact with the element",
+            "type": "string"
+          },
+          "ref": {
+            "description": "Exact target element reference from the page snapshot",
+            "type": "string"
+          },
+          "slowly": {
+            "description": "Whether to type one character at a time. Useful for triggering key handlers in the page. By default entire text is filled in at once.",
+            "type": "boolean"
+          },
+          "submit": {
+            "description": "Whether to submit entered text (press Enter after)",
+            "type": "boolean"
+          },
+          "text": {
+            "description": "Text to type into the element",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref",
+          "text"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_type"
+    },
+    {
+      "description": "Navigate to a URL",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "description": "The URL to navigate to",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_navigate"
+    },
+    {
+      "description": "Go back to the previous page in the history",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_navigate_back"
+    },
+    {
+      "description": "Returns all network requests since loading the page",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "filename": {
+            "description": "Filename to save the network requests to. If not provided, requests are returned as text.",
+            "type": "string"
+          },
+          "includeStatic": {
+            "default": false,
+            "description": "Whether to include successful static resources like images, fonts, scripts, etc. Defaults to false.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "includeStatic"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_network_requests"
+    },
+    {
+      "description": "Run Playwright code snippet",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "A JavaScript function containing Playwright code to execute. It will be invoked with a single argument, page, which you can use for any page interaction. For example: `async (page) => { await page.getByRole('button', { name: 'Submit' }).click(); return await page.title(); }`",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_run_code"
+    },
+    {
+      "description": "Take a screenshot of the current page. You can't perform actions based on the screenshot, use browser_snapshot for actions.",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "element": {
+            "description": "Human-readable element description used to obtain permission to screenshot the element. If not provided, the screenshot will be taken of viewport. If element is provided, ref must be provided too.",
+            "type": "string"
+          },
+          "filename": {
+            "description": "File name to save the screenshot to. Defaults to `page-{timestamp}.{png|jpeg}` if not specified. Prefer relative file names to stay within the output directory.",
+            "type": "string"
+          },
+          "fullPage": {
+            "description": "When true, takes a screenshot of the full scrollable page, instead of the currently visible viewport. Cannot be used with element screenshots.",
+            "type": "boolean"
+          },
+          "ref": {
+            "description": "Exact target element reference from the page snapshot. If not provided, the screenshot will be taken of viewport. If ref is provided, element must be provided too.",
+            "type": "string"
+          },
+          "type": {
+            "default": "png",
+            "description": "Image format for the screenshot. Default is png.",
+            "enum": [
+              "png",
+              "jpeg"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_take_screenshot"
+    },
+    {
+      "description": "Capture accessibility snapshot of the current page, this is better than screenshot",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "filename": {
+            "description": "Save snapshot to markdown file instead of returning it in the response.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_snapshot"
+    },
+    {
+      "description": "Perform click on a web page",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "button": {
+            "description": "Button to click, defaults to left",
+            "enum": [
+              "left",
+              "right",
+              "middle"
+            ],
+            "type": "string"
+          },
+          "doubleClick": {
+            "description": "Whether to perform a double click instead of a single click",
+            "type": "boolean"
+          },
+          "element": {
+            "description": "Human-readable element description used to obtain permission to interact with the element",
+            "type": "string"
+          },
+          "modifiers": {
+            "description": "Modifier keys to press",
+            "items": {
+              "enum": [
+                "Alt",
+                "Control",
+                "ControlOrMeta",
+                "Meta",
+                "Shift"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ref": {
+            "description": "Exact target element reference from the page snapshot",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_click"
+    },
+    {
+      "description": "Perform drag and drop between two elements",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "endElement": {
+            "description": "Human-readable target element description used to obtain the permission to interact with the element",
+            "type": "string"
+          },
+          "endRef": {
+            "description": "Exact target element reference from the page snapshot",
+            "type": "string"
+          },
+          "startElement": {
+            "description": "Human-readable source element description used to obtain the permission to interact with the element",
+            "type": "string"
+          },
+          "startRef": {
+            "description": "Exact source element reference from the page snapshot",
+            "type": "string"
+          }
+        },
+        "required": [
+          "startElement",
+          "startRef",
+          "endElement",
+          "endRef"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_drag"
+    },
+    {
+      "description": "Hover over element on page",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "element": {
+            "description": "Human-readable element description used to obtain permission to interact with the element",
+            "type": "string"
+          },
+          "ref": {
+            "description": "Exact target element reference from the page snapshot",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_hover"
+    },
+    {
+      "description": "Select an option in a dropdown",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "element": {
+            "description": "Human-readable element description used to obtain permission to interact with the element",
+            "type": "string"
+          },
+          "ref": {
+            "description": "Exact target element reference from the page snapshot",
+            "type": "string"
+          },
+          "values": {
+            "description": "Array of values to select in the dropdown. This can be a single value or multiple values.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "ref",
+          "values"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_select_option"
+    },
+    {
+      "description": "List, create, close, or select a browser tab.",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "Operation to perform",
+            "enum": [
+              "list",
+              "new",
+              "close",
+              "select"
+            ],
+            "type": "string"
+          },
+          "index": {
+            "description": "Tab index, used for close/select. If omitted for close, current tab is closed.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_tabs"
+    },
+    {
+      "description": "Wait for text to appear or disappear or a specified time to pass",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "description": "The text to wait for",
+            "type": "string"
+          },
+          "textGone": {
+            "description": "The text to wait for to disappear",
+            "type": "string"
+          },
+          "time": {
+            "description": "The time to wait in seconds",
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_wait_for"
+    },
+    {
+      "description": "Get language diagnostics from VS Code",
+      "input_schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "uri": {
+            "description": "Optional file URI to get diagnostics for. If not provided, gets diagnostics for all files.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "mcp__ide__getDiagnostics"
+    },
+    {
+      "description": "Execute python code in the Jupyter kernel for the current notebook file.\n    \n    All code will be executed in the current Jupyter kernel.\n    \n    Avoid declaring variables or modifying the state of the kernel unless the user\n    explicitly asks for it.\n    \n    Any code executed will persist across calls to this tool, unless the kernel\n    has been restarted.",
+      "input_schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "The code to be executed on the kernel.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__ide__executeCode"
+    }
+  ]
+}

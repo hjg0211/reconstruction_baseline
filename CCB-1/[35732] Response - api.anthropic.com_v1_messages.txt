@@ -1,0 +1,46 @@
+HTTP/1.1 200 OK
+Date: Tue, 27 Jan 2026 09:42:44 GMT
+Content-Type: application/json
+Transfer-Encoding: chunked
+Connection: keep-alive
+anthropic-ratelimit-requests-limit: 480
+anthropic-ratelimit-requests-remaining: 479
+anthropic-ratelimit-requests-reset: 2026-01-27T09:42:43Z
+anthropic-ratelimit-input-tokens-limit: 600000
+anthropic-ratelimit-input-tokens-remaining: 600000
+anthropic-ratelimit-input-tokens-reset: 2026-01-27T09:42:44Z
+request-id: req_011CXXfXH5s6Kqi4WCem9Caf
+strict-transport-security: max-age=31536000; includeSubDomains; preload
+anthropic-organization-id: [REDACTED]
+Server: cloudflare
+x-envoy-upstream-service-time: 741
+cf-cache-status: DYNAMIC
+X-Robots-Tag: none
+Content-Encoding: gzip
+CF-RAY: 9c474d3abda0e0da-MUC
+
+{
+  "content": [
+    {
+      "text": "#",
+      "type": "text"
+    }
+  ],
+  "id": "msg_01YVTr9hEzr9vsQRtkyb6K42",
+  "model": "claude-haiku-4-5-20251001",
+  "role": "assistant",
+  "stop_reason": "max_tokens",
+  "stop_sequence": null,
+  "type": "message",
+  "usage": {
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 8,
+    "output_tokens": 1,
+    "service_tier": "standard"
+  }
+}

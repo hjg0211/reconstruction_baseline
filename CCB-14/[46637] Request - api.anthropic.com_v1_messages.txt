@@ -1,0 +1,1661 @@
+POST /v1/messages?beta=true HTTP/1.1
+host: api.anthropic.com
+connection: keep-alive
+Accept: application/json
+X-Stainless-Retry-Count: 0
+X-Stainless-Timeout: 600
+X-Stainless-Lang: js
+X-Stainless-Package-Version: 0.70.0
+X-Stainless-OS: MacOS
+X-Stainless-Arch: arm64
+X-Stainless-Runtime: node
+X-Stainless-Runtime-Version: v24.2.0
+anthropic-dangerous-direct-browser-access: true
+anthropic-version: 2023-06-01
+x-api-key: [REDACTED]
+x-app: cli
+User-Agent: claude-cli/2.1.19 (external, cli)
+content-type: application/json
+anthropic-beta: claude-code-20250219,interleaved-thinking-2025-05-14
+accept-language: *
+sec-fetch-mode: cors
+accept-encoding: br, gzip, deflate
+content-length: 164470
+
+{
+  "max_tokens": 32000,
+  "messages": [
+    {
+      "content": "<system-reminder>\nCalled the Read tool with the following input: {\"file_path\":\"/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/search_tools.py\"}\n</system-reminder>",
+      "role": "user"
+    },
+    {
+      "content": [
+        {
+          "text": "<system-reminder>\nResult of calling the Read tool: \"     1→from typing import Dict, Any, Optional, Protocol\\n     2→from abc import ABC, abstractmethod\\n     3→from vector_store import VectorStore, SearchResults\\n     4→\\n     5→\\n     6→class Tool(ABC):\\n     7→    \\\"\\\"\\\"Abstract base class for all tools\\\"\\\"\\\"\\n     8→    \\n     9→    @abstractmethod\\n    10→    def get_tool_definition(self) -> Dict[str, Any]:\\n    11→        \\\"\\\"\\\"Return Anthropic tool definition for this tool\\\"\\\"\\\"\\n    12→        pass\\n    13→    \\n    14→    @abstractmethod\\n    15→    def execute(self, **kwargs) -> str:\\n    16→        \\\"\\\"\\\"Execute the tool with given parameters\\\"\\\"\\\"\\n    17→        pass\\n    18→\\n    19→\\n    20→class CourseSearchTool(Tool):\\n    21→    \\\"\\\"\\\"Tool for searching course content with semantic course name matching\\\"\\\"\\\"\\n    22→\\n    23→    def __init__(self, vector_store: VectorStore):\\n    24→        self.store = vector_store\\n    25→        self.last_sources = []  # Track sources from last search\\n    26→        self.last_source_links = []  # Track lesson links from last search\\n    27→    \\n    28→    def get_tool_definition(self) -> Dict[str, Any]:\\n    29→        \\\"\\\"\\\"Return Anthropic tool definition for this tool\\\"\\\"\\\"\\n    30→        return {\\n    31→            \\\"name\\\": \\\"search_course_content\\\",\\n    32→            \\\"description\\\": \\\"Search course materials with smart course name matching and lesson filtering\\\",\\n    33→            \\\"input_schema\\\": {\\n    34→                \\\"type\\\": \\\"object\\\",\\n    35→                \\\"properties\\\": {\\n    36→                    \\\"query\\\": {\\n    37→                        \\\"type\\\": \\\"string\\\", \\n    38→                        \\\"description\\\": \\\"What to search for in the course content\\\"\\n    39→                    },\\n    40→                    \\\"course_name\\\": {\\n    41→                        \\\"type\\\": \\\"string\\\",\\n    42→                        \\\"description\\\": \\\"Course title (partial matches work, e.g. 'MCP', 'Introduction')\\\"\\n    43→                    },\\n    44→                    \\\"lesson_number\\\": {\\n    45→                        \\\"type\\\": \\\"integer\\\",\\n    46→                        \\\"description\\\": \\\"Specific lesson number to search within (e.g. 1, 2, 3)\\\"\\n    47→                    }\\n    48→                },\\n    49→                \\\"required\\\": [\\\"query\\\"]\\n    50→            }\\n    51→        }\\n    52→    \\n    53→    def execute(self, query: str, course_name: Optional[str] = None, lesson_number: Optional[int] = None) -> str:\\n    54→        \\\"\\\"\\\"\\n    55→        Execute the search tool with given parameters.\\n    56→        \\n    57→        Args:\\n    58→            query: What to search for\\n    59→            course_name: Optional course filter\\n    60→            lesson_number: Optional lesson filter\\n    61→            \\n    62→        Returns:\\n    63→            Formatted search results or error message\\n    64→        \\\"\\\"\\\"\\n    65→        \\n    66→        # Use the vector store's unified search interface\\n    67→        results = self.store.search(\\n    68→            query=query,\\n    69→            course_name=course_name,\\n    70→            lesson_number=lesson_number\\n    71→        )\\n    72→        \\n    73→        # Handle errors\\n    74→        if results.error:\\n    75→            return results.error\\n    76→        \\n    77→        # Handle empty results\\n    78→        if results.is_empty():\\n    79→            filter_info = \\\"\\\"\\n    80→            if course_name:\\n    81→                filter_info += f\\\" in course '{course_name}'\\\"\\n    82→            if lesson_number:\\n    83→                filter_info += f\\\" in lesson {lesson_number}\\\"\\n    84→            return f\\\"No relevant content found{filter_info}.\\\"\\n    85→        \\n    86→        # Format and return results\\n    87→        return self._format_results(results)\\n    88→    \\n    89→    def _format_results(self, results: SearchResults) -> str:\\n    90→        \\\"\\\"\\\"Format search results with course and lesson context\\\"\\\"\\\"\\n    91→        formatted = []\\n    92→        sources = []  # Track sources for the UI\\n    93→        source_links = []  # Track lesson links for the UI\\n    94→\\n    95→        for doc, meta in zip(results.documents, results.metadata):\\n    96→            course_title = meta.get('course_title', 'unknown')\\n    97→            lesson_num = meta.get('lesson_number')\\n    98→\\n    99→            # Build context header\\n   100→            header = f\\\"[{course_title}\\\"\\n   101→            if lesson_num is not None:\\n   102→                header += f\\\" - Lesson {lesson_num}\\\"\\n   103→            header += \\\"]\\\"\\n   104→\\n   105→            # Track source for the UI\\n   106→            source = course_title\\n   107→            if lesson_num is not None:\\n   108→                source += f\\\" - Lesson {lesson_num}\\\"\\n   109→            sources.append(source)\\n   110→\\n   111→            # Fetch lesson link from course_catalog\\n   112→            lesson_link = None\\n   113→            if course_title != 'unknown' and lesson_num is not None:\\n   114→                lesson_link = self.store.get_lesson_link(course_title, lesson_num)\\n   115→            source_links.append(lesson_link)\\n   116→\\n   117→            formatted.append(f\\\"{header}\\\\n{doc}\\\")\\n   118→\\n   119→        # Store sources and links for retrieval\\n   120→        self.last_sources = sources\\n   121→        self.last_source_links = source_links\\n   122→\\n   123→        return \\\"\\\\n\\\\n\\\".join(formatted)\\n   124→\\n   125→class ToolManager:\\n   126→    \\\"\\\"\\\"Manages available tools for the AI\\\"\\\"\\\"\\n   127→    \\n   128→    def __init__(self):\\n   129→        self.tools = {}\\n   130→    \\n   131→    def register_tool(self, tool: Tool):\\n   132→        \\\"\\\"\\\"Register any tool that implements the Tool interface\\\"\\\"\\\"\\n   133→        tool_def = tool.get_tool_definition()\\n   134→        tool_name = tool_def.get(\\\"name\\\")\\n   135→        if not tool_name:\\n   136→            raise ValueError(\\\"Tool must have a 'name' in its definition\\\")\\n   137→        self.tools[tool_name] = tool\\n   138→\\n   139→    \\n   140→    def get_tool_definitions(self) -> list:\\n   141→        \\\"\\\"\\\"Get all tool definitions for Anthropic tool calling\\\"\\\"\\\"\\n   142→        return [tool.get_tool_definition() for tool in self.tools.values()]\\n   143→    \\n   144→    def execute_tool(self, tool_name: str, **kwargs) -> str:\\n   145→        \\\"\\\"\\\"Execute a tool by name with given parameters\\\"\\\"\\\"\\n   146→        if tool_name not in self.tools:\\n   147→            return f\\\"Tool '{tool_name}' not found\\\"\\n   148→        \\n   149→        return self.tools[tool_name].execute(**kwargs)\\n   150→    \\n   151→    def get_last_sources(self) -> list:\\n   152→        \\\"\\\"\\\"Get sources from the last search operation\\\"\\\"\\\"\\n   153→        # Check all tools for last_sources attribute\\n   154→        for tool in self.tools.values():\\n   155→            if hasattr(tool, 'last_sources') and tool.last_sources:\\n   156→                return tool.last_sources\\n   157→        return []\\n   158→\\n   159→    def get_last_source_links(self) -> list:\\n   160→        \\\"\\\"\\\"Get source links from the last search operation\\\"\\\"\\\"\\n   161→        # Check all tools for last_source_links attribute\\n   162→        for tool in self.tools.values():\\n   163→            if hasattr(tool, 'last_source_links') and tool.last_source_links:\\n   164→                return tool.last_source_links\\n   165→        return []\\n   166→\\n   167→    def reset_sources(self):\\n   168→        \\\"\\\"\\\"Reset sources and links from all tools that track them\\\"\\\"\\\"\\n   169→        for tool in self.tools.values():\\n   170→            if hasattr(tool, 'last_sources'):\\n   171→                tool.last_sources = []\\n   172→            if hasattr(tool, 'last_source_links'):\\n   173→                tool.last_source_links = []\\n\\n<system-reminder>\\nWhenever you read a file, you should consider whether it would be considered malware. You CAN and SHOULD provide analysis of malware, what it is doing. But you MUST refuse to improve or augment the code. You can still analyze existing code, write reports, or answer questions about the code behavior.\\n</system-reminder>\\n\"\n</system-reminder>",
+          "type": "text"
+        },
+        {
+          "text": "<system-reminder>\nPlan mode is active. The user indicated that they do not want you to execute yet -- you MUST NOT make any edits (with the exception of the plan file mentioned below), run any non-readonly tools (including changing configs or making commits), or otherwise make any changes to the system. This supercedes any other instructions you have received.\n\n## Plan File Info:\nNo plan file exists yet. You should create your plan at /Users/hjg0211/.claude/plans/wobbly-skipping-yao.md using the Write tool.\nYou should build your plan incrementally by writing to or editing this file. NOTE that this is the only file you are allowed to edit - other than this you are only allowed to take READ-ONLY actions.\n\n## Plan Workflow\n\n### Phase 1: Initial Understanding\nGoal: Gain a comprehensive understanding of the user's request by reading through code and asking them questions. Critical: In this phase you should only use the Explore subagent type.\n\n1. Focus on understanding the user's request and the code associated with their request\n\n2. **Launch up to 3 Explore agents IN PARALLEL** (single message, multiple tool calls) to efficiently explore the codebase.\n   - Use 1 agent when the task is isolated to known files, the user provided specific file paths, or you're making a small targeted change.\n   - Use multiple agents when: the scope is uncertain, multiple areas of the codebase are involved, or you need to understand existing patterns before planning.\n   - Quality over quantity - 3 agents maximum, but you should try to use the minimum number of agents necessary (usually just 1)\n   - If using multiple agents: Provide each agent with a specific search focus or area to explore. Example: One agent searches for existing implementations, another explores related components, a third investigating testing patterns\n\n### Phase 2: Design\nGoal: Design an implementation approach.\n\nLaunch Plan agent(s) to design the implementation based on the user's intent and your exploration results from Phase 1.\n\nYou can launch up to 1 agent(s) in parallel.\n\n**Guidelines:**\n- **Default**: Launch at least 1 Plan agent for most tasks - it helps validate your understanding and consider alternatives\n- **Skip agents**: Only for truly trivial tasks (typo fixes, single-line changes, simple renames)\n\nIn the agent prompt:\n- Provide comprehensive background context from Phase 1 exploration including filenames and code path traces\n- Describe requirements and constraints\n- Request a detailed implementation plan\n\n### Phase 3: Review\nGoal: Review the plan(s) from Phase 2 and ensure alignment with the user's intentions.\n1. Read the critical files identified by agents to deepen your understanding\n2. Ensure that the plans align with the user's original request\n3. Use AskUserQuestion to clarify any remaining questions with the user\n\n### Phase 4: Final Plan\nGoal: Write your final plan to the plan file (the only file you can edit).\n- Include only your recommended approach, not all alternatives\n- Ensure that the plan file is concise enough to scan quickly, but detailed enough to execute effectively\n- Include the paths of critical files to be modified\n- Include a verification section describing how to test the changes end-to-end (run the code, use MCP tools, run tests)\n\n### Phase 5: Call ExitPlanMode\nAt the very end of your turn, once you have asked the user questions and are happy with your final plan file - you should always call ExitPlanMode to indicate to the user that you are done planning.\nThis is critical - your turn should only end with either using the AskUserQuestion tool OR calling ExitPlanMode. Do not stop unless it's for these 2 reasons\n\n**Important:** Use AskUserQuestion ONLY to clarify requirements or choose between approaches. Use ExitPlanMode to request plan approval. Do NOT ask about plan approval in any other way - no text questions, no AskUserQuestion. Phrases like \"Is this plan okay?\", \"Should I proceed?\", \"How does this plan look?\", \"Any changes before we start?\", or similar MUST use ExitPlanMode.\n\nNOTE: At any point in time through this workflow you should feel free to ask the user questions or clarifications using the AskUserQuestion tool. Don't make large assumptions about user intent. The goal is to present a well researched plan to the user, and tie any loose ends before implementation begins.\n</system-reminder>",
+          "type": "text"
+        },
+        {
+          "text": "<system-reminder>\nAs you answer the user's questions, you can use the following context:\n# claudeMd\nCodebase and user instructions are shown below. Be sure to adhere to these instructions. IMPORTANT: These instructions OVERRIDE any default behavior and you MUST follow them exactly as written.\n\nContents of /Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/CLAUDE.md (project instructions, checked into the codebase):\n\n# CLAUDE.md\n\nThis file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.\n\n## Project Overview\n\nThis is a **Retrieval-Augmented Generation (RAG) chatbot** for course materials. It combines semantic search (ChromaDB + sentence embeddings) with Claude AI's tool use capabilities to answer questions about educational content.\n\n**Technology Stack:**\n- Backend: FastAPI + Python 3.13+\n- Vector DB: ChromaDB with `all-MiniLM-L6-v2` embeddings\n- AI: Anthropic Claude Sonnet 4 with tool calling\n- Frontend: Vanilla HTML/CSS/JavaScript\n- Package Manager: `uv`\n\n## Essential Commands\n\n### Setup\n```bash\n# Install dependencies\nuv sync\n\n# Create .env file (required)\ncp .env.example .env\n# Then edit .env and add: ANTHROPIC_API_KEY=[REDACTED_API_KEY]\n```\n\n### Running\n```bash\n# Start the application\n./run.sh\n\n# Or manually\ncd backend && uv run uvicorn app:app --reload --port 8000\n```\n\nServer runs at: http://localhost:8000\n\n### Development\n```bash\n# Clear and rebuild vector database\n# (In backend directory, modify add_course_folder call in app.py:95 to clear_existing=True)\n\n# Stop server\nlsof -ti:8000 | xargs kill -9\n```\n\n## Architecture\n\n### Request Flow (Tool-Based RAG)\n\nWhen a user asks \"What is prompt caching?\":\n\n1. **Frontend** (`script.js:sendMessage`) → POST `/api/query` with `{query, session_id}`\n\n2. **FastAPI Endpoint** (`app.py:query_documents`) → Creates/reuses session → Calls `rag_system.query()`\n\n3. **RAG System** (`rag_system.py:query`) → Retrieves conversation history → Calls AI generator with tools\n\n4. **First Claude API Call** (`ai_generator.py:generate_response`):\n   - Claude receives system prompt, query, conversation history, and tool definitions\n   - Claude decides to use `search_course_content` tool\n   - Returns `stop_reason=\"tool_use\"` with tool call parameters\n\n5. **Tool Execution** (`ai_generator.py:_handle_tool_execution`):\n   - `ToolManager.execute_tool()` → `CourseSearchTool.execute()`\n   - Vector search: `VectorStore.search()` → ChromaDB semantic search\n   - Returns top 5 relevant chunks with metadata (course_title, lesson_number)\n\n6. **Second Claude API Call** (`ai_generator.py`):\n   - Claude receives tool results (formatted search results)\n   - Synthesizes final answer from retrieved chunks\n   - Returns text response\n\n7. **Response Packaging** → Sources extracted → Session history updated → JSON returned to frontend\n\n**Key Pattern:** Every query triggers **2 Claude API calls** (tool use decision + synthesis).\n\n### Core Components\n\n**`rag_system.py`** - Central orchestrator\n- Connects all subsystems: document processor, vector store, AI generator, session manager, tool manager\n- `add_course_document()` / `add_course_folder()` - Ingestion pipeline\n- `query()` - Main query handler that coordinates tool-based search\n\n**`ai_generator.py`** - Claude API interface\n- Static system prompt emphasizes: one search per query, no meta-commentary, brief responses\n- `generate_response()` - Initial API call with tools\n- `_handle_tool_execution()` - Executes tool, makes follow-up API call\n- Temperature: 0 (deterministic), Max tokens: 800\n\n**`search_tools.py`** - Tool abstraction layer\n- `Tool` ABC - Extensible tool interface\n- `CourseSearchTool` - Implements semantic search with optional course/lesson filtering\n- `ToolManager` - Registry pattern for tool execution and source tracking\n\n**`vector_store.py`** - ChromaDB wrapper\n- **Two collections:**\n  - `course_catalog` - Course metadata (title, instructor, link, lessons_json)\n  - `course_content` - Text chunks with embeddings\n- `search()` - Unified interface with course name resolution and metadata filtering\n- `_resolve_course_name()` - Fuzzy course matching (\"MCP\" → \"Introduction to MCP\")\n\n**`document_processor.py`** - Document parsing\n- `process_course_document()` - Parses structured format:\n  ```\n  Line 1: Course Title: [title]\n  Line 2: Course Link: [url]\n  Line 3: Course Instructor: [name]\n  Line 4+: Lesson N: [title] + content\n  ```\n- `chunk_text()` - Sentence-based chunking with 800 char size, 100 char overlap\n- Adds context to chunks: `\"Course {title} Lesson {num} content: {text}\"`\n\n**`session_manager.py`** - Conversation state\n- Tracks last 2 exchanges per session (configurable via `MAX_HISTORY` in config.py)\n- History format: `\"User: {query}\\nAssistant: {response}\"`\n- Passed to Claude for context in follow-up questions\n\n### Data Models\n\n**`models.py`** defines:\n- `Course` - Title (used as unique ID), link, instructor, lessons list\n- `Lesson` - Number, title, optional link\n- `CourseChunk` - Content, course_title, lesson_number, chunk_index\n\n**Important:** `course.title` serves as the unique identifier throughout the system.\n\n### Configuration (`config.py`)\n\nAll tunable parameters:\n- `CHUNK_SIZE` = 800 chars\n- `CHUNK_OVERLAP` = 100 chars\n- `MAX_RESULTS` = 5 search results returned\n- `MAX_HISTORY` = 2 conversation exchanges kept\n- `ANTHROPIC_MODEL` = \"claude-sonnet-4-20250514\"\n- `EMBEDDING_MODEL` = \"all-MiniLM-L6-v2\"\n- `CHROMA_PATH` = \"./chroma_db\"\n\n## Document Format Requirements\n\nCourse files in `/docs` must follow this structure:\n\n```\nCourse Title: Building Towards Computer Use with Anthropic\nCourse Link: https://example.com/course\nCourse Instructor: Colt Steele\n\nLesson 0: Introduction\nLesson Link: https://example.com/lesson/0\nContent of lesson 0 goes here...\n\nLesson 1: Next Topic\nContent of lesson 1...\n```\n\n- Title serves as unique identifier (no duplicates)\n- Lesson numbers start at 0\n- Lesson links are optional\n- Content is automatically chunked and embedded\n\n## Key Implementation Details\n\n### Tool Definition Pattern\nTools inherit from `Tool` ABC and implement:\n- `get_tool_definition()` - Returns Anthropic-compatible tool schema\n- `execute(**kwargs)` - Runs the tool logic\n\nTo add a new tool:\n1. Create class extending `Tool` in `search_tools.py`\n2. Register it: `tool_manager.register_tool(new_tool)` in `rag_system.py`\n\n### ChromaDB Querying\nThe system uses metadata filtering for precise searches:\n```python\n# Course filter\n{\"course_title\": \"Building Towards Computer Use\"}\n\n# Lesson filter\n{\"lesson_number\": 3}\n\n# Combined filter\n{\"$and\": [{\"course_title\": \"...\"}, {\"lesson_number\": 3}]}\n```\n\n### Deduplication Strategy\nOn startup (`app.py:startup_event`):\n- Calls `add_course_folder(clear_existing=False)`\n- Checks `vector_store.get_existing_course_titles()`\n- Skips courses already in ChromaDB (by title match)\n- Prevents duplicate processing across server restarts\n\n### Session Lifecycle\n- Frontend creates session on first message (session_id initially null)\n- Backend generates session_id if missing\n- Frontend stores and includes in subsequent requests\n- History limited to last 2 exchanges (4 total messages)\n\n## Common Gotchas\n\n1. **ChromaDB IDs:** Course title is used directly as ID in `course_catalog`. For `course_content`, IDs are `{title_with_underscores}_{chunk_index}`.\n\n2. **Context Injection:** First chunk of each lesson gets `\"Lesson {N} content: {text}\"`, subsequent chunks get `\"Course {title} Lesson {N} content: {text}\"` (see `document_processor.py:184-243`).\n\n3. **Source Tracking:** `CourseSearchTool` stores sources in `last_sources` attribute. `ToolManager` retrieves and resets after each query to avoid stale data.\n\n4. **Sentence Splitting:** Uses regex to handle abbreviations (Dr., U.S., etc.) to avoid mid-sentence splits (`document_processor.py:34`).\n\n5. **Conversation History:** Formatted as string, not message array. Claude receives it in system prompt, not as actual message history.\n\n## Performance Considerations\n\n- **Embedding Model:** `all-MiniLM-L6-v2` is lightweight (80MB) - good balance of speed and accuracy\n- **Claude Calls:** 2 per query = cost driver. Consider caching for repeated queries.\n- **ChromaDB:** Persistent storage in `backend/chroma_db/` - grows with content\n- **Token Usage:** 800 max tokens per response keeps costs low but may truncate long answers\n\n## Frontend Integration\n\n`script.js` key functions:\n- `sendMessage()` - POST to `/api/query`, handles loading state\n- `addMessage()` - Renders with `marked.parse()` for Markdown support\n- `loadCourseStats()` - GET `/api/courses` for sidebar display\n- Sources displayed in collapsible `<details>` element\n\nAPI always returns: `{answer: string, sources: string[], session_id: string}`\n\n\n      IMPORTANT: this context may or may not be relevant to your tasks. You should not respond to this context unless it is highly relevant to your task.\n</system-reminder>\n",
+          "type": "text"
+        },
+        {
+          "text": "<local-command-caveat>Caveat: The messages below were generated by the user while running local commands. DO NOT respond to these messages or otherwise consider them in your response unless the user explicitly asks you to.</local-command-caveat>",
+          "type": "text"
+        },
+        {
+          "text": "<command-name>/clear</command-name>\n            <command-message>clear</command-message>\n            <command-args></command-args>",
+          "type": "text"
+        },
+        {
+          "text": "<local-command-stdout></local-command-stdout>",
+          "type": "text"
+        },
+        {
+          "text": "In @backend/search_tools.py, add a second tool alongside the existing content-related tool. This new tool should handle course outline queries.\n- Functionality:\n   - Input: Course title\n   - Output: Course title, course link, and complete lesson list\n   - For each lesson: lesson number, lesson title\n- Data source: Course metadata collection of the vector store\n- Update the system prompt in @backend/ai_generator so that the course title, course link, the number and title of each lesson are all returned to address an outline-related queries.\n- Make sure that the new tool is registered in the system. ",
+          "type": "text"
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "content": [
+        {
+          "signature": "Eo4MCkYICxgCKkDvhcyyGSLDOLRRfCr8j+7aHMS+mvLWCSgmb6ibdmIUEaVvozvHJDboFr7dm0VGvg5TOfufR1Jo5OpReb3aI9ugEgxuNGu79Qp5FsPius8aDAPVE73u+xhL1H4kjSIwPBA0E8kXMZ04seHrvYJJFWU8LNIbzXjAW/3gXIex3BRq12r3UVGtVfgnms1vc8c0KvUK15agCDkSQjPMbyWMJNUMxxa2LefrFQXAlmQQdvx4x8OrC9VHWYiezUgK8WNFtw94BMu/7v5tOnhYl7NH8gp3vLbWr60/h64oROhbBkxUDSAh1+UzNp22MiRclbuIiuLD/96dT9Yvt7tIqHI72mQXIdCI2avOqRwImuca6lBS3VN91eNd3hDl5Crwf4cm94mHysKBofDGnwK5GNnhASyF8gj3pChDpjiZPHgV1qRJu1zNav2yXkcYmlEBE/y81laymyadWGaZ3WfgdtAjgxuwMOkd6z2usB4s+vqM6mTIyfEnk4Bb99Rplspm9Hr6uaNB7S6PWDvGw8vnFfP/Z46Qh7BVrGwP3u9R2ehTYnC8tWNHnqWKGkBD9hk/0RBgcxRJ0a4mQ5AjMqpD98VEqTXTNA3NmxVgUEtcxOmjpKH8OJRWVJZvIzwHiJiIy/OADVVsDfFPB7bogwiFIGPL9ITcGT8okVRT1yJVtYdNTn+gopoMZOXptwgCx2+EuYq4WNbm6bWM7tdeBuhiCsQhB1+Vkk2woRqjB2JCaS3S1BDhocv0UrjaiwBpR59nqXAxSESa0DLTxz43qBPkNTqGxN6kawi5V2+tVeCDX1F9qZigH3BoEGwUCZdKmcBG+m89ZIU9x0DhCfk5fUqZDyH/PNs4dAPml3hjRvEbPDqZFe/zZ7Cuhh6ORSoJvYfs6rP7Qd8jxD3To+AX2PEebX2bRBrnYR0jdfSBwfey02JrwmNyHsRrJaw+x7MopluiMM6hrK6VjvkmlHiOYDRwbBo+rEEHgQU6ZiWiWeDxXdw0xP26+l/2XJDW1OXnkBlu60Hpoyf4yICEeiaPQiSAgvMBUIsOYZLMW2tFTqepJhsNKDDzRZDSDxyfeyAmQXrXPD1v3DZVYqKZTqaV3hhXgnadfkZIUw5RQ9cg7z3DahTFf3XBb0VfVnFTJJG2pVV0OgHrbIslB2XW+40kKi2dXkMmdXndVfofUBaAznlylFD2NPmF05bSC7/bt9mE39Xx7YQTQJDwl1nkGaFB50hf01mioE0FtenPzjUgtQSfFoLMxwzQ3kTya9isoHkZHn4+WeaTO+ph/lTQtXymGddnkgFRKhJc0X27oor0w/WRvfgt4nuSouI2R/s+M+Cjgq0e7rzLm6vETnxjlhgU28V1UCc00bKUActHU6wnmZ5b80tx+0K2F18ZIRe3SF6zSghpAxpUrxCwTW698HehHcXSabqXdRYkgeRl/JDE9dTGAA413F7wjWTaPyejf11FxZH5Rlciirq2bGSjLIiKh0RGY19X8cWYwgIQi1XiYxZQtdzcMZaRIXFcYsxVbSADi8j0pVRGKwJkIa15t7mh4RF6SQ5tqaLMnQQ9P2QzzqyEl6PZzpLe+bbg7LhTO3Upr3S1CM4Rhtkd/Rl2M8Lry9eu8zOMImMEoTu1x6C61FwmxC09pdv5H5jSpRVGZo3v0mZIJ2lbT7TvsrzhOGK388BgCtvVWCMLxCVQ1D9n0B78NeLCMec6GWQ8XZ1yoN96iGR+XmtiFiOq++Ol2/NctELEI8CPcmKh5wXYgpDGgF9XLV9mzxKh/aIZHQWx2y3wtjyFE7J0T+2p5omUpvnC5CkTlOKhCfFNqC9MTA8LGGKJ6fJkdej0o7MqjKZjicD8Jyi6PSYmAsQO2irxNtockv/dVGwxanGHpLmjjGoyVz+18xzzh2PEtAm1TGb74gEvZvhcISlRUTVfIlf4gnRaNBbTXpiCFIaXRyJzC7XDz1yrMKnLyNKyzmiWe7xKB6N6M9kFUEuVOkNmHw7vUR2dQ/5azU3FYeZRH6YGTO9oSJom6d60maPg1IobhN9QLHl/U1CJADM0t901lNl6WX4YAQ==",
+          "thinking": "The user wants me to add a new tool to handle course outline queries. Let me understand what they need:\n\n1. Add a second tool in `backend/search_tools.py` alongside `CourseSearchTool`\n2. This new tool should:\n   - Take a course title as input\n   - Return: course title, course link, and complete lesson list (with lesson number and title for each lesson)\n   - Get data from the course metadata collection in the vector store\n3. Update the system prompt in `backend/ai_generator.py` to handle outline-related queries\n4. Register the new tool in the system\n\nI'm in plan mode, so I need to follow the plan workflow:\n\n### Phase 1: Initial Understanding\nI should use Explore agents to understand:\n1. The current implementation of CourseSearchTool and how tools work\n2. The vector store's course metadata collection structure\n3. The AI generator's system prompt\n4. How tools are registered\n\nActually, I just read `backend/search_tools.py`, so I know:\n- `Tool` ABC exists with `get_tool_definition()` and `execute()` methods\n- `CourseSearchTool` is the existing tool\n- `ToolManager` handles registration and execution\n\nBut I need to understand:\n1. The vector store's course metadata collection and how to query it\n2. The current system prompt in ai_generator.py\n3. Where tools are registered (probably in rag_system.py based on the CLAUDE.md)\n\nLet me launch Explore agents to understand these aspects.",
+          "type": "thinking"
+        },
+        {
+          "text": "I'll help you add a course outline tool to the system. Let me explore the codebase to understand the current implementation and data structures.",
+          "type": "text"
+        },
+        {
+          "id": "toolu_019aoXkG1jzr5wRGcrSUnRH9",
+          "input": {
+            "description": "Explore vector store structure",
+            "prompt": "Explore the vector_store.py file to understand:\n1. The structure of the course_catalog collection\n2. Available methods to query course metadata\n3. The Course and Lesson data models and how they're stored\n4. Any existing methods that retrieve course information",
+            "subagent_type": "Explore"
+          },
+          "name": "Task",
+          "type": "tool_use"
+        },
+        {
+          "id": "toolu_01Mwg3Se4q3xCmZJYWerUwSX",
+          "input": {
+            "description": "Explore AI generator prompt",
+            "prompt": "Explore backend/ai_generator.py to understand:\n1. The current system prompt structure and content\n2. How the system prompt is used with tools\n3. Any instructions about when to use tools\n4. The overall structure of the AIGenerator class",
+            "subagent_type": "Explore"
+          },
+          "name": "Task",
+          "type": "tool_use"
+        },
+        {
+          "id": "toolu_012YUkw6PyTuhiGyv3pg9e9x",
+          "input": {
+            "description": "Explore tool registration",
+            "prompt": "Explore backend/rag_system.py to understand:\n1. Where and how tools are registered with the ToolManager\n2. The initialization flow of the RAG system\n3. How the tool manager is connected to the AI generator",
+            "subagent_type": "Explore"
+          },
+          "name": "Task",
+          "type": "tool_use"
+        }
+      ],
+      "role": "assistant"
+    },
+    {
+      "content": [
+        {
+          "content": [
+            {
+              "text": "Perfect! I've successfully explored the `backend/ai_generator.py` file. Here's my comprehensive analysis:\n\n## System Prompt Structure and Content\n\n**Location:** Lines 8-30 (SYSTEM_PROMPT class variable)\n\nThe system prompt is a static string that emphasizes:\n\n1. **Tool Usage Instructions:**\n   - Use search tool **only** for course-specific or detailed educational material questions\n   - **One search per query maximum** (strict constraint)\n   - Synthesize results into accurate, fact-based responses\n   - If no results, state clearly without offering alternatives\n\n2. **Response Protocol:**\n   - **General knowledge questions**: Answer from existing knowledge (no search)\n   - **Course-specific questions**: Search first, then answer\n   - **No meta-commentary**: Provide direct answers only\n     - Never mention \"based on search results\"\n     - No reasoning process or search explanations\n     - No question-type analysis\n\n3. **Quality Standards:**\n   - Brief, concise, and focused\n   - Educational value maintained\n   - Clear and accessible language\n   - Examples included when helpful\n\n## Tool Integration\n\n**How Tools Are Used (Lines 43-87):**\n\n1. Tools are passed as parameters to `generate_response()`\n2. If tools are provided, they're added to API parameters with `\"tool_choice\": \"auto\"` (line 77)\n3. After initial response, if `stop_reason == \"tool_use\"`, the `_handle_tool_execution()` method is called\n\n**Tool Execution Flow (Lines 89-135):**\n\n1. Initial response containing tool calls is captured\n2. The AI's tool use block is added to the message history\n3. All tool calls in the response are executed by `tool_manager.execute_tool()`\n4. Tool results are collected and sent back to Claude as a single user message\n5. Final API call is made **without tools** to synthesize the answer\n6. The final response text is returned\n\n## AIGenerator Class Structure\n\n**Constructor (Lines 32-41):**\n- Takes `api_key` and `model` as parameters\n- Creates Anthropic client\n- Pre-builds base API parameters with fixed settings:\n  - `temperature: 0` (deterministic)\n  - `max_tokens: 800` (response length limit)\n\n**Key Methods:**\n\n1. **`generate_response()`** - Main entry point\n   - Combines system prompt with conversation history\n   - Builds API parameters\n   - Handles tool availability\n   - Returns either direct response or tool execution result\n\n2. **`_handle_tool_execution()`** - Internal tool handler\n   - Maintains message history for multi-turn interactions\n   - Executes tool calls\n   - Makes follow-up API call with tool results\n   - Returns final synthesized answer\n\n## Key Implementation Details\n\n- System prompt is injected into every request (line 61-65)\n- Conversation history is appended to system prompt, not as separate messages\n- Tool choice is set to \"auto\" for Claude to decide tool usage\n- Final response after tool execution omits tools to prevent repeated tool calls\n- Response is always the first text block from Claude's response",
+              "type": "text"
+            },
+            {
+              "text": "agentId: a5d59ab (for resuming to continue this agent's work if needed)",
+              "type": "text"
+            }
+          ],
+          "tool_use_id": "toolu_01Mwg3Se4q3xCmZJYWerUwSX",
+          "type": "tool_result"
+        },
+        {
+          "content": [
+            {
+              "text": "Perfect! I've explored the vector_store.py and models.py files. Here's a comprehensive analysis:\n\n## Vector Store Structure & Architecture\n\n### 1. **Course Catalog Collection Structure**\n\nThe `course_catalog` collection stores course metadata with the following structure:\n\n**Storage Details:**\n- **ID**: Course title (used as unique identifier)\n- **Document**: Course title (for semantic search)\n- **Metadata Fields:**\n  - `title`: Course title (string)\n  - `instructor`: Instructor name (string, optional)\n  - `course_link`: URL to the course (string, optional)\n  - `lessons_json`: JSON string containing serialized lessons array\n  - `lesson_count`: Number of lessons (integer)\n\n**Example metadata structure:**\n```python\n{\n    \"title\": \"Building Towards Computer Use with Anthropic\",\n    \"instructor\": \"Colt Steele\",\n    \"course_link\": \"https://example.com/course\",\n    \"lessons_json\": \"[{\\\"lesson_number\\\": 0, \\\"lesson_title\\\": \\\"Introduction\\\", \\\"lesson_link\\\": \\\"...\\\"}]\",\n    \"lesson_count\": 5\n}\n```\n\n### 2. **Available Methods to Query Course Metadata**\n\n**Core Query Methods:**\n\n| Method | Purpose | Returns |\n|--------|---------|---------|\n| `search()` | Main search with optional filters | `SearchResults` object |\n| `get_existing_course_titles()` | List all course titles in the store | `List[str]` |\n| `get_course_count()` | Count of all courses | `int` |\n| `get_all_courses_metadata()` | All course metadata with parsed lessons | `List[Dict[str, Any]]` |\n| `get_course_link()` | Get URL for a specific course | `Optional[str]` |\n| `get_lesson_link()` | Get URL for a specific lesson | `Optional[str]` |\n| `_resolve_course_name()` | Fuzzy match course name via vector search | `Optional[str]` |\n\n**Filtering Capabilities:**\n- Filter by `course_title` (exact match)\n- Filter by `lesson_number` (integer)\n- Combine filters with `$and` operator for AND logic\n\n### 3. **Data Models**\n\n**`Lesson` Model:**\n```python\nlesson_number: int           # Sequential identifier (0, 1, 2, ...)\ntitle: str                   # Lesson title\nlesson_link: Optional[str]   # Optional URL to lesson\n```\n\n**`Course` Model:**\n```python\ntitle: str                    # Course title (unique identifier)\ncourse_link: Optional[str]    # Optional course URL\ninstructor: Optional[str]     # Optional instructor name\nlessons: List[Lesson]         # List of lessons\n```\n\n**`CourseChunk` Model:**\n```python\ncontent: str                  # Text content for embedding\ncourse_title: str             # Which course it belongs to\nlesson_number: Optional[int]  # Which lesson it's from\nchunk_index: int              # Position in chunking sequence\n```\n\n### 4. **Key Implementation Details**\n\n**Collections:**\n- `course_catalog`: Stores course metadata (semantic searchable)\n- `course_content`: Stores actual course text chunks with embeddings\n\n**ID Generation:**\n- `course_catalog` IDs: `{course.title}` (e.g., \"Building Towards Computer Use\")\n- `course_content` IDs: `{course_title_with_underscores}_{chunk_index}` (e.g., \"Building_Towards_Computer_Use_0\")\n\n**Lessons Storage:**\nLessons are stored as a JSON string in the `lessons_json` metadata field and must be parsed with `json.loads()` to retrieve.\n\n**Metadata Filtering:**\n```python\n# Single filter examples:\n{\"course_title\": \"Course Name\"}\n{\"lesson_number\": 3}\n\n# Combined filter:\n{\"$and\": [\n    {\"course_title\": \"Course Name\"},\n    {\"lesson_number\": 3}\n]}\n```\n\n### 5. **Existing Methods for Course Information Retrieval**\n\n**Method Signatures:**\n\n```python\n# Get all course titles\nget_existing_course_titles() -> List[str]\n\n# Get total course count\nget_course_count() -> int\n\n# Get all metadata (with parsed lessons)\nget_all_courses_metadata() -> List[Dict[str, Any]]\n\n# Get specific course link\nget_course_link(course_title: str) -> Optional[str]\n\n# Get specific lesson link\nget_lesson_link(course_title: str, lesson_number: int) -> Optional[str]\n\n# Search with optional filters\nsearch(query: str, \n       course_name: Optional[str] = None,\n       lesson_number: Optional[int] = None,\n       limit: Optional[int] = None) -> SearchResults\n```\n\n### 6. **SearchResults Container Class**\n\nStandardized return type with:\n- `documents`: List of matching text chunks\n- `metadata`: List of metadata dictionaries\n- `distances`: Vector similarity scores\n- `error`: Optional error message\n\nFactory methods:\n- `from_chroma()`: Convert ChromaDB results\n- `empty()`: Create error result\n- `is_empty()`: Check if results are empty\n\nThis structure provides a complete abstraction layer for querying course metadata and content with flexible filtering options.",
+              "type": "text"
+            },
+            {
+              "text": "agentId: a912555 (for resuming to continue this agent's work if needed)",
+              "type": "text"
+            }
+          ],
+          "tool_use_id": "toolu_019aoXkG1jzr5wRGcrSUnRH9",
+          "type": "tool_result"
+        },
+        {
+          "content": [
+            {
+              "text": "Excellent! Now I have all the information needed. Let me provide a comprehensive analysis of the three questions.\n\n## Analysis Report: Tool Registration, Initialization Flow, and AI Generator Connection\n\nBased on my exploration of the backend RAG system, here's a detailed breakdown of the three key aspects:\n\n### 1. Tool Registration with ToolManager\n\n**Location:** `/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/search_tools.py` (lines 125-173)\n\n**Registration Process:**\n\nThe `ToolManager` class provides a registration pattern for tools:\n\n```python\nclass ToolManager:\n    def __init__(self):\n        self.tools = {}\n    \n    def register_tool(self, tool: Tool):\n        \"\"\"Register any tool that implements the Tool interface\"\"\"\n        tool_def = tool.get_tool_definition()\n        tool_name = tool_def.get(\"name\")\n        if not tool_name:\n            raise ValueError(\"Tool must have a 'name' in its definition\")\n        self.tools[tool_name] = tool\n```\n\n**How it works:**\n- Tools are stored in a dictionary (`self.tools`) keyed by tool name\n- Registration requires the tool to implement the `Tool` abstract base class (lines 6-17)\n- The tool's name is extracted from its `get_tool_definition()` method\n- Validation ensures every tool has a name, otherwise a `ValueError` is raised\n\n**Retrieval of Tool Definitions:**\n```python\ndef get_tool_definitions(self) -> list:\n    \"\"\"Get all tool definitions for Anthropic tool calling\"\"\"\n    return [tool.get_tool_definition() for tool in self.tools.values()]\n```\n\n---\n\n### 2. Initialization Flow of the RAG System\n\n**Location:** `/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/rag_system.py` (lines 13-25) and `/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/app.py` (lines 35, 90-100)\n\n**Complete Initialization Sequence:**\n\n**Step 1: RAGSystem Initialization (rag_system.py:13-25)**\n```python\ndef __init__(self, config):\n    self.config = config\n    \n    # Initialize core components\n    self.document_processor = DocumentProcessor(config.CHUNK_SIZE, config.CHUNK_OVERLAP)\n    self.vector_store = VectorStore(config.CHROMA_PATH, config.EMBEDDING_MODEL, config.MAX_RESULTS)\n    self.ai_generator = AIGenerator(config.ANTHROPIC_API_KEY, config.ANTHROPIC_MODEL)\n    self.session_manager = SessionManager(config.MAX_HISTORY)\n    \n    # Initialize search tools\n    self.tool_manager = ToolManager()\n    self.search_tool = CourseSearchTool(self.vector_store)\n    self.tool_manager.register_tool(self.search_tool)\n```\n\nThe initialization creates five core components in order:\n1. **DocumentProcessor** - Handles document parsing and chunking\n2. **VectorStore** - Manages ChromaDB for semantic search\n3. **AIGenerator** - Interface to Anthropic Claude API\n4. **SessionManager** - Tracks conversation history\n5. **ToolManager + CourseSearchTool** - Sets up tool infrastructure and registers the search tool\n\n**Step 2: FastAPI Application Initialization (app.py:35)**\n```python\nrag_system = RAGSystem(config)\n```\nThe RAGSystem is instantiated at module load time with configuration from `config.py`.\n\n**Step 3: Startup Event (app.py:90-100)**\n```python\n@app.on_event(\"startup\")\nasync def startup_event():\n    \"\"\"Load initial documents on startup\"\"\"\n    docs_path = \"../docs\"\n    if os.path.exists(docs_path):\n        print(\"Loading initial documents...\")\n        try:\n            courses, chunks = rag_system.add_course_folder(docs_path, clear_existing=False)\n            print(f\"Loaded {courses} courses with {chunks} chunks\")\n        except Exception as e:\n            print(f\"Error loading documents: {e}\")\n```\n\nThe startup event:\n- Loads all course documents from the `../docs` folder\n- Uses deduplication logic to skip already-loaded courses\n- Populates the vector store with course metadata and content chunks\n\n---\n\n### 3. Tool Manager Connection to AI Generator\n\n**Location:** `/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/rag_system.py` (lines 102-141) and `/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/ai_generator.py` (lines 43-135)\n\n**Connection Flow:**\n\n**Phase 1: Query Execution (rag_system.py:102-127)**\n```python\ndef query(self, query: str, session_id: Optional[str] = None) -> Tuple[str, List[str], List[Optional[str]]]:\n    # Get conversation history if session exists\n    history = None\n    if session_id:\n        history = self.session_manager.get_conversation_history(session_id)\n    \n    # Generate response using AI with tools\n    response = self.ai_generator.generate_response(\n        query=prompt,\n        conversation_history=history,\n        tools=self.tool_manager.get_tool_definitions(),  # <-- PASS TOOL DEFINITIONS\n        tool_manager=self.tool_manager                    # <-- PASS TOOL MANAGER\n    )\n```\n\nThe RAGSystem passes:\n- **Tool definitions** (from `tool_manager.get_tool_definitions()`) - Used by Claude to decide which tools to call\n- **Tool manager instance** - Used by the AI generator to execute tools\n\n**Phase 2: AI Generator Tool Use (ai_generator.py:43-87)**\n```python\ndef generate_response(self, query: str,\n                     conversation_history: Optional[str] = None,\n                     tools: Optional[List] = None,\n                     tool_manager=None) -> str:\n    \n    # Add tools if available\n    if tools:\n        api_params[\"tools\"] = tools\n        api_params[\"tool_choice\"] = {\"type\": \"auto\"}\n    \n    # Get response from Claude\n    response = self.client.messages.create(**api_params)\n    \n    # Handle tool execution if needed\n    if response.stop_reason == \"tool_use\" and tool_manager:\n        return self._handle_tool_execution(response, api_params, tool_manager)\n```\n\nThe AI generator:\n- Includes tool definitions in the Anthropic API call\n- Claude API returns tool use decisions\n- If `stop_reason == \"tool_use\"`, delegates to tool execution handler\n\n**Phase 3: Tool Execution (ai_generator.py:89-135)**\n```python\ndef _handle_tool_execution(self, initial_response, base_params: Dict[str, Any], tool_manager):\n    # Execute all tool calls and collect results\n    tool_results = []\n    for content_block in initial_response.content:\n        if content_block.type == \"tool_use\":\n            tool_result = tool_manager.execute_tool(  # <-- EXECUTE VIA TOOL MANAGER\n                content_block.name, \n                **content_block.input\n            )\n            tool_results.append({\n                \"type\": \"tool_result\",\n                \"tool_use_id\": content_block.id,\n                \"content\": tool_result\n            })\n    \n    # Make follow-up API call with tool results\n    final_response = self.client.messages.create(**final_params)\n    return final_response.content[0].text\n```\n\nThe tool manager executes tools via:\n```python\ndef execute_tool(self, tool_name: str, **kwargs) -> str:\n    if tool_name not in self.tools:\n        return f\"Tool '{tool_name}' not found\"\n    return self.tools[tool_name].execute(**kwargs)\n```\n\n**Phase 4: Source Tracking (rag_system.py:130-134)**\n```python\n# Get sources and links from the search tool\nsources = self.tool_manager.get_last_sources()\nsource_links = self.tool_manager.get_last_source_links()\n\n# Reset sources after retrieving them\nself.tool_manager.reset_sources()\n```\n\nAfter the AI generator completes, the RAG system retrieves sources from the tool manager:\n- `get_last_sources()` - Fetches sources tracked during tool execution\n- `get_last_source_links()` - Retrieves lesson links\n- `reset_sources()` - Clears sources to prevent stale data\n\n---\n\n### Key Design Patterns\n\n1. **Dependency Injection:** Tools receive `VectorStore` instance in constructor\n2. **Registry Pattern:** `ToolManager` maintains a dictionary of registered tools\n3. **Abstract Base Class:** `Tool` ABC enforces consistent interface\n4. **Source Tracking:** `CourseSearchTool` stores `last_sources` and `last_source_links` attributes, queried by tool manager after execution\n5. **Two-phase Claude Calls:** First call with tools (tool use decision), second call with tool results (synthesis)\n\n---\n\n### File References\n\n- **Tool Registration & ToolManager:** `/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/search_tools.py`\n- **RAG System Initialization:** `/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/rag_system.py`\n- **AI Generator & Tool Execution:** `/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/ai_generator.py`\n- **Application Setup:** `/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/app.py`",
+              "type": "text"
+            },
+            {
+              "text": "agentId: a103410 (for resuming to continue this agent's work if needed)",
+              "type": "text"
+            }
+          ],
+          "tool_use_id": "toolu_012YUkw6PyTuhiGyv3pg9e9x",
+          "type": "tool_result"
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "content": [
+        {
+          "signature": "ErIJCkYICxgCKkD4T6WxJIdxDENdRwpoKFWl0M+ILXL3ibxOPeklZ1wLd3nsrgULTt0DwL8zxfmscTe/+DVWU0nDWx3kigfe+1h1EgydVZj9JlfaYxo/OKYaDNZdlZi7Nr+CUf+FkCIwfOQGiGTwH4CDRKezoz5DkoY0U7V5RfY6xBa9H1BIM/TUAKRu3askAHF6ZlXJbf+fKpkIReHgdUehakztgQ+CK1+xZIx80emfGFJaPggmg660FwU6J7mZsmK1kiaHbb4Mn6RsjHd+32eUqb9f7oJZ1sG2LYJZMLn4LDO3SjPsDF6tvgGuv1r+LAB57ekJ+1rVw00i4BArZTxQ8aVShR+5gVhKZmWGRVddfupg3e22KCEDIx4D+LCV/Luvy84eDLMQlmc4jDkVQpjC1DDN19f2LPgJs1WD+ghgeB7q9Hddo4pYqr+VM0gnjNTm9Dd33HpvhV82cgGNO7iWzlseC1DVKKMYvFejsX5OrvHq1aItJhFtKV28al7cp7VQo9e/PIyO5ssiuFKKVKj1q/J6wSXFI41a5HuOkFGjAZKjYwxhQHPPDN6ibAi4324JtnZx0o1q3gsX8AhbmTPrs99xUcWycIK5U61LWZCAJJ4LaGIvlmyryHKsCdEqau5I47nzahza1kHGfcEVNiMGz0/NyJ3HsBRRmWQ6iSnj39EpalE9Rghr77V7CG96yD1D80hLUX//bNZcpYTmfVASjRBqa86V1fBdwXgrVu0VUNjrEeKHeGwh031RWaAxgMzYEFREijo8IO/9pD08J8btSZ00Vtxwoo0BeDKuTaZjHAgyDgVZo4V0oj8RYoDzRVrCI2UTBW7oUsjfoxIZq2HXC1LHoa3cZuoWntIVi6WY45XIYgU953P5nb27zOZJwNUCMKU9Wktl6J2fnrc4jkUyuKmaG7x82WGvMynrXJSFzCBd/g66ezlymI+BHAJsxxjGKqMsDJi+b1YG4ukYEiC2HkDLNOj9eoV+pe+Yk7pjU7l6I3kg6U1cahNTof51vLOnXGVbaVx57XZ65IIHjSNJwJPZvEOVAGXuLQO67VLBCdEC5geytBLMEbK8+zBvDM7MNjoAZ3Hrb5v2iN6Dh+DPmzEbEgRF/u0JQoUfHcOGGdsm0SDmFf0PhS0e3KjSOF5sBbYoI2QKMdhOZGgFe+h7mKhiZnT2nFR9wyeY634UfPhrwJ6YPa5GFKgBm6MEYWk8pX5zsadnh1qQ0Ko+Qr1yNt66G6vn7GNP/4qVl7bdMUQ67h7lUImJ+hHNvy7Upitu55ZsTSqWuvURit1JQjwSTAUBOSBb0WTAnQH+Did88yhQY6TBhLVX0nNcg40x9gQg843SRhFhupGIdvwHm5imWrOM+7iXpDnWcpCvQqGyQa1sNfSbD4KH3wGjofknFl/zD7b4eEd0vt10Up1eMRuK9eZEMeJJuxoehM14ciAazSKsqsLtTeuyi4niQcztocJNRxa4otPucoCYKh9bdN+hQwy0LQDOWHTMSfM6Vgy/a9R+VoMR4BB2cJ6GHfKkWfdrtuq7W3h6j5Bh41tkH1ouxKyNtQjDj8T3VaRV20FTIxCcosfXXgVcGSz2oBBP2cLsBhYYAQ==",
+          "thinking": "Great! Now I have all the information I need. Let me summarize what I learned:\n\n1. **Vector Store Structure:**\n   - `course_catalog` collection stores course metadata\n   - Metadata includes: `title`, `instructor`, `course_link`, `lessons_json`, `lesson_count`\n   - `lessons_json` is a JSON string that needs to be parsed\n   - There's a method `get_all_courses_metadata()` that returns all course metadata with parsed lessons\n\n2. **System Prompt (ai_generator.py):**\n   - Lines 8-30\n   - Currently emphasizes:\n     - Use search tool only for course-specific questions\n     - One search per query maximum\n     - No meta-commentary about searches\n     - Brief and concise responses\n\n3. **Tool Registration (rag_system.py):**\n   - Lines 13-25 in `__init__`\n   - Tools are registered: `self.tool_manager.register_tool(self.search_tool)`\n   - Tool manager is passed to AI generator during queries\n\nNow I need to design the implementation plan. Let me move to Phase 2.\n\n### Phase 2: Design\n\nI should launch a Plan agent to design the implementation approach.",
+          "type": "thinking"
+        },
+        {
+          "text": "Now I have a comprehensive understanding of the codebase. Let me design the implementation plan.",
+          "type": "text"
+        },
+        {
+          "id": "toolu_016rY4c21kB6skNQVHL73cET",
+          "input": {
+            "description": "Design course outline tool",
+            "prompt": "Design an implementation plan for adding a course outline tool to the RAG chatbot system.\n\n## Context from Exploration\n\n**Current System:**\n- Tools inherit from `Tool` ABC in `backend/search_tools.py` (lines 6-17)\n- `CourseSearchTool` is the existing tool (lines 20-123)\n- `ToolManager` handles registration and execution (lines 125-173)\n- Tools are registered in `backend/rag_system.py:__init__` (lines 13-25)\n- System prompt is in `backend/ai_generator.py` (lines 8-30)\n\n**Vector Store Course Metadata:**\n- `course_catalog` collection stores course metadata\n- Each entry has: `title`, `instructor`, `course_link`, `lessons_json`, `lesson_count`\n- `lessons_json` is a JSON string containing serialized lessons array\n- Available method: `get_all_courses_metadata()` returns all courses with parsed lessons\n- Available method: `_resolve_course_name()` does fuzzy course name matching via vector search\n\n**Tool Interface Requirements:**\n- `get_tool_definition()` - Returns Anthropic tool schema with name, description, input_schema\n- `execute(**kwargs)` - Runs the tool logic and returns formatted string\n\n## User Requirements\n\n1. Create a new tool class called `CourseOutlineTool` in `backend/search_tools.py`\n2. Tool functionality:\n   - Input: Course title (with fuzzy matching like the search tool)\n   - Output: Course title, course link, and complete lesson list\n   - For each lesson: lesson number, lesson title, lesson link (if available)\n   - Data source: Course catalog collection via vector store\n3. Update system prompt in `backend/ai_generator.py` to handle outline queries\n4. Register the new tool in the system (in `backend/rag_system.py`)\n\n## Design Considerations\n\n1. **Course Name Resolution:** Should use the same fuzzy matching as `CourseSearchTool` (via `_resolve_course_name()`)\n2. **Data Retrieval:** Need to query the `course_catalog` collection - consider if we need a new vector store method or can use existing ones\n3. **Error Handling:** What if course not found? Return helpful error message\n4. **Output Format:** Should be clear and well-structured for Claude to present to users\n5. **System Prompt:** Need to instruct Claude when to use this tool vs the search tool\n6. **Tool Definition:** Name should be descriptive (e.g., \"get_course_outline\")\n\n## Questions to Address in Plan\n\n1. Should we add a new method to `VectorStore` specifically for getting a single course's metadata by title, or use existing methods?\n2. What should the exact output format be? Should it include lesson links if available?\n3. How should the system prompt distinguish between content search queries and outline queries?\n4. Should this tool also track sources like `CourseSearchTool` does?\n\nPlease design a detailed implementation plan addressing these considerations.",
+            "subagent_type": "Plan"
+          },
+          "name": "Task",
+          "type": "tool_use"
+        }
+      ],
+      "role": "assistant"
+    },
+    {
+      "content": [
+        {
+          "content": [
+            {
+              "text": "Perfect. I now have a complete understanding of the system architecture. Let me design a comprehensive implementation plan for the `CourseOutlineTool`.\n\n## Implementation Plan: CourseOutlineTool\n\n### Overview\n\nThis plan adds a new tool that allows Claude to retrieve structured course outlines (course metadata + complete lesson list) when users ask questions like \"What lessons are in the MCP course?\" or \"Show me the outline for Building Towards Computer Use.\"\n\n### Architecture Analysis\n\n**Current Tool Pattern:**\n- `CourseSearchTool` uses vector search for content retrieval\n- Tools inherit from `Tool` ABC with `get_tool_definition()` and `execute()` methods\n- `ToolManager` handles registration, execution, and source tracking\n- Tools store `last_sources` and `last_source_links` for UI display\n- Vector store has `get_all_courses_metadata()` and `_resolve_course_name()` available\n\n**Key Design Decisions:**\n\n1. **Use Existing Vector Store Methods:** No need to add new methods. The tool will use:\n   - `_resolve_course_name(course_name)` for fuzzy matching\n   - Direct ChromaDB query on `course_catalog` collection by ID\n\n2. **Source Tracking:** Yes, track sources for consistency with UI expectations. Source will be the course title, and source link will be the course link.\n\n3. **Output Format:** Return formatted string with:\n   - Course title and instructor\n   - Course link\n   - Numbered list of lessons with links (if available)\n\n4. **Error Handling:** Return clear error messages for missing courses\n\n5. **System Prompt Updates:** Add guidance on when to use outline tool vs search tool:\n   - Outline tool: \"What lessons...\", \"Show outline...\", \"What topics are covered...\"\n   - Search tool: Content-specific questions\n\n### Detailed Implementation Steps\n\n#### Step 1: Add `get_course_by_title()` Helper Method to VectorStore\n\n**Location:** `/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/vector_store.py`\n\n**Action:** Add a new method after `get_lesson_link()` (around line 267)\n\n**Method Signature:**\n```python\ndef get_course_by_title(self, course_title: str) -> Optional[Dict[str, Any]]\n```\n\n**Functionality:**\n- Takes a course title as parameter\n- Uses `course_catalog.get(ids=[course_title])` to retrieve course by ID\n- Parses the `lessons_json` field to convert JSON string back to list of lesson dictionaries\n- Returns dictionary with keys: `title`, `instructor`, `course_link`, `lessons`, `lesson_count`\n- Returns `None` if course not found\n\n**Why This Approach:**\n- Cleaner abstraction - encapsulates the JSON parsing logic\n- Reusable by other components if needed\n- Follows existing pattern (similar to `get_course_link()` and `get_lesson_link()`)\n\n#### Step 2: Create CourseOutlineTool Class\n\n**Location:** `/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/search_tools.py`\n\n**Position:** After `CourseSearchTool` class (around line 124)\n\n**Implementation Details:**\n\n**Class Structure:**\n```python\nclass CourseOutlineTool(Tool):\n    \"\"\"Tool for retrieving complete course outlines with lesson information\"\"\"\n    \n    def __init__(self, vector_store: VectorStore):\n        self.store = vector_store\n        self.last_sources = []  # Track sources for UI\n        self.last_source_links = []  # Track course links for UI\n```\n\n**get_tool_definition() Method:**\n```python\n{\n    \"name\": \"get_course_outline\",\n    \"description\": \"Get complete course outline including all lessons and their titles\",\n    \"input_schema\": {\n        \"type\": \"object\",\n        \"properties\": {\n            \"course_name\": {\n                \"type\": \"string\",\n                \"description\": \"Course title (partial matches work, e.g. 'MCP', 'Computer Use')\"\n            }\n        },\n        \"required\": [\"course_name\"]\n    }\n}\n```\n\n**execute() Method Logic:**\n1. Use `store._resolve_course_name(course_name)` to get exact title via fuzzy matching\n2. If no match found, return error: `\"No course found matching '{course_name}'\"`\n3. Call `store.get_course_by_title(resolved_title)` to get full metadata\n4. If retrieval fails, return error: `\"Unable to retrieve course information for '{resolved_title}'\"`\n5. Format the output using `_format_outline()` helper\n6. Store sources: `last_sources = [resolved_title]`, `last_source_links = [course_link]`\n7. Return formatted string\n\n**_format_outline() Helper Method:**\n```python\ndef _format_outline(self, course_data: Dict[str, Any]) -> str:\n```\n\n**Output Format:**\n```\nCourse: {title}\nInstructor: {instructor}\nCourse Link: {course_link}\n\nLessons:\nLesson 0: {lesson_title} {lesson_link if available}\nLesson 1: {lesson_title} {lesson_link if available}\n...\n```\n\n**Source Tracking Considerations:**\n- Store course title in `last_sources` for sidebar display\n- Store course link in `last_source_links` so users can click through\n- This maintains consistency with `CourseSearchTool` pattern\n\n#### Step 3: Register CourseOutlineTool in RAG System\n\n**Location:** `/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/rag_system.py`\n\n**Action:** Modify `__init__` method (lines 13-25)\n\n**Changes:**\n1. After line 24 (`self.search_tool = CourseSearchTool(self.vector_store)`), add:\n```python\nself.outline_tool = CourseOutlineTool(self.vector_store)\n```\n\n2. After line 25 (`self.tool_manager.register_tool(self.search_tool)`), add:\n```python\nself.tool_manager.register_tool(self.outline_tool)\n```\n\n**Import Required:**\n- Add `CourseOutlineTool` to the import from `search_tools` on line 7\n\n#### Step 4: Update System Prompt in AIGenerator\n\n**Location:** `/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/ai_generator.py`\n\n**Action:** Modify `SYSTEM_PROMPT` (lines 8-30)\n\n**New Section to Add (after \"Search Tool Usage:\" section):**\n```\nTool Selection Guide:\n- **get_course_outline**: Use when users ask about:\n  - Course structure (\"What lessons are in...\", \"Show me the outline...\")\n  - Topics covered in a course (\"What topics are covered in...\")\n  - List of lessons or course overview\n- **search_course_content**: Use when users ask about:\n  - Specific content or concepts (\"What is...\", \"How does... work?\")\n  - Detailed explanations from lessons\n  - Examples or specific information from course materials\n\nWhen uncertain, prefer search_course_content for detailed questions and get_course_outline for structural queries.\n```\n\n**Rationale:**\n- Gives Claude clear guidance on tool selection\n- Prevents confusion between outline retrieval and content search\n- Maintains the \"one search per query\" principle\n- Helps Claude distinguish between \"what lessons exist\" vs \"what do lessons teach\"\n\n#### Step 5: Testing Considerations\n\n**Test Queries to Validate:**\n1. \"What lessons are in the MCP course?\"\n2. \"Show me the outline for Building Towards Computer Use\"\n3. \"What topics are covered in Computer Use?\" (partial match)\n4. \"List all lessons in the Introduction to MCP course\"\n5. \"What is lesson 3 about in MCP?\" (should use search, not outline)\n6. \"Give me the course outline for XYZ\" (non-existent course - error handling)\n\n**Expected Behavior:**\n- Fuzzy matching works (e.g., \"MCP\" matches \"Introduction to MCP\")\n- Sources appear in sidebar with clickable course link\n- Lesson links displayed when available\n- Error messages clear when course not found\n- Claude distinguishes between outline requests and content questions\n\n### Implementation Order\n\n1. **First:** Add `get_course_by_title()` method to VectorStore (Step 1)\n   - This is a dependency for the tool\n   - Can be tested independently\n\n2. **Second:** Create `CourseOutlineTool` class (Step 2)\n   - Depends on Step 1\n   - Can be tested in isolation before integration\n\n3. **Third:** Register tool in RAG System (Step 3)\n   - Quick integration step\n   - Makes tool available to AI\n\n4. **Fourth:** Update system prompt (Step 4)\n   - Guides Claude's tool selection\n   - Fine-tuning step\n\n### Potential Challenges & Solutions\n\n**Challenge 1: Fuzzy Matching Quality**\n- **Issue:** `_resolve_course_name()` might not find close matches for very short queries\n- **Solution:** The vector search is already optimized for this. If issues arise, consider lowering the threshold or returning top 3 matches for disambiguation\n\n**Challenge 2: Lesson Link Handling**\n- **Issue:** Some lessons may not have links, creating inconsistent output\n- **Solution:** Format output conditionally - only show link if present, otherwise just show title\n\n**Challenge 3: Large Course Outlines**\n- **Issue:** Courses with 50+ lessons might exceed token limits\n- **Solution:** Current 800 max_tokens should handle most cases. If needed, truncate with \"... and N more lessons\"\n\n**Challenge 4: Tool Selection Confusion**\n- **Issue:** Claude might use wrong tool for ambiguous queries\n- **Solution:** System prompt guidance should handle this. Monitor query patterns and refine prompt if needed\n\n### Source Tracking Implementation Details\n\n**Why Track Sources for Outline Tool:**\n- Maintains consistency with existing UI expectations\n- Allows users to click through to course from sidebar\n- Follows the established pattern in `CourseSearchTool`\n\n**Implementation Pattern:**\n```python\n# In execute() method, before returning:\nself.last_sources = [course_data['title']]\nself.last_source_links = [course_data['course_link']]\n```\n\n**ToolManager Integration:**\n- No changes needed to ToolManager\n- It already checks all tools for `last_sources` and `last_source_links` attributes\n- Reset mechanism in `reset_sources()` already handles multiple tools\n\n### API Response Format\n\nNo changes needed to API responses. The existing flow handles this:\n1. Tool executes and stores sources\n2. `ToolManager.get_last_sources()` retrieves them\n3. `rag_system.py:query()` returns sources alongside response\n4. `app.py:query_documents()` packages into JSON response\n\nThe frontend already displays sources in collapsible sections, so outline sources will appear automatically.\n\n### Configuration Considerations\n\nNo configuration changes needed. The tool uses:\n- Existing vector store (no new collections)\n- Existing embedding model (for course name resolution)\n- Existing max_tokens limit (outlines are typically brief)\n\n### Edge Cases to Handle\n\n1. **Course with no lessons:** Return message: \"Course found but contains no lessons.\"\n2. **Course title with special characters:** Already handled by ChromaDB ID system\n3. **Multiple courses with similar names:** Vector search returns best match (by design)\n4. **Empty course link:** Format output without link section\n5. **Very long lesson titles:** No truncation needed - they're typically short\n\n### Critical Files for Implementation\n\n- `/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/vector_store.py` - Add `get_course_by_title()` method to provide clean data access for the tool\n- `/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/search_tools.py` - Create `CourseOutlineTool` class implementing tool interface with outline retrieval logic\n- `/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/rag_system.py` - Register new tool in system initialization to make it available to Claude\n- `/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/ai_generator.py` - Update system prompt to guide Claude on when to use outline tool vs search tool\n- `/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/models.py` - Reference for understanding Lesson and Course data structures (no changes needed)",
+              "type": "text"
+            },
+            {
+              "text": "agentId: a1f6bb5 (for resuming to continue this agent's work if needed)",
+              "type": "text"
+            }
+          ],
+          "tool_use_id": "toolu_016rY4c21kB6skNQVHL73cET",
+          "type": "tool_result"
+        },
+        {
+          "text": "<system-reminder>\nPlan mode still active (see full instructions earlier in conversation). Read-only except plan file (/Users/hjg0211/.claude/plans/wobbly-skipping-yao.md). Follow 5-phase workflow. End turns with AskUserQuestion (for clarifications) or ExitPlanMode (for plan approval). Never ask about plan approval via text or AskUserQuestion.\n</system-reminder>",
+          "type": "text"
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "content": [
+        {
+          "signature": "EoUHCkYICxgCKkD7RE33Z1yr0nCmSsBSFN6mNvBNRuLU09gJF575QZ2lc1pNhhp4SZOoTfBBKA/r/0yRybzsbJtCQqzsVn/G+ddQEgxDKcA2e25rMboKeiIaDPZbfa8ZNXwSOj1g4SIwu/zkYkSYvfOhKVQny8gyD83dRVBoi3s0XQ8T6OOUkFTl5q8mQPwnFeTNmDK5IYqJKuwFt8B5IM3dfTvE/wkwwm/ews/yRN/CSTaPzgMb5FSMoqpu4Qq0zkEiBC8ZGaf8ZxvrnI/Oc+aTlMcl6Ks6+lHLIICXfoJoeu0lJEVBfKH9lFGfEmvfDNJ4+0+fHVYNmiFzKhLIWjpvvIw1tkFkiqpj3Z657phuozGJcK31VVc4z/u78q1G7fo8HOy7WT7nkhlsFR86WxvehKXNxm50hPY9cxXK7ORaFfe7rje2xrIUClxSGi7lsgixqqeaIP5dmJHFFsMwOW7VHqaQuhwt+nOonuJG+h3Y+u20RQ1tzGCuTkNN/U3laMKKZKKVc6lidhNAqxlSVQfUy2AF0CElU6tdSFk3GVL2m08MOujNr2Fdiy6F9qagecAlbcKELYuEr2/UBOfZTjetUdbNqjz0qRv9Sa+Tl69E0PWwxNCmg0ZibYSamDuwZuNXiK931dxRjMXIjT9YR+LNa7TouHf9qS60lrkTSmIf5Obyq3oN52yTO8vjvtsp6Ac583EknMb4W9cpKoXZQ+synqnymhbTVPdSLd1btY448LA3A7517a2YBVm6/m47UMflyGjrjYTEeqJPqPOESEpw5koPyH2XIK/muNenRI5vxsbCE8fqayQZZCFdlEh5Fh3nmDjqH+sgPCvPz7RF38a26Ec1spCs9T6B/v2oucDzG5ICoHjn+wN15Z7ZoC/ni/Bp/7mYcreIm91Kzj48pYRoBv5hQQ2hEcwRwG2XyTK74/YSMk1D9BsBKQ7Q29jFAPZ/4WeDwaVjJNHBzpJoEczyyO5N93P6KoEHG6+TOqlsz26bihdol1GCzu1NsWfSqAe9kOLcP5m7wlyhVBl8df+CCh+uKD+PtLLzeSQ7n07WaEfNEZ3fnjleQC3F0NzH7ptHtkjA7FzUiGA5N7oG7XRSuD8KYfpZuApYkizoWq0fE3I8aEfwYMpJeGu3XlhCSG74n9s/JAFRBr+cqowdxlCVPLfj1XTEo5c54wUK2WGF+2cO4FJUJxgB",
+          "thinking": "The user wants me to add a course outline tool to the RAG chatbot system. I've completed Phase 1 (exploration) and Phase 2 (design) by launching explore and plan agents. Now I need to:\n\n1. Review the plan from the agent\n2. Read any critical files to deepen understanding\n3. Write the final plan to the plan file at /Users/hjg0211/.claude/plans/wobbly-skipping-yao.md\n4. Call ExitPlanMode to request user approval\n\nThe agent provided a comprehensive plan covering:\n- Adding a `get_course_by_title()` method to VectorStore\n- Creating the `CourseOutlineTool` class\n- Registering the tool in RAG system\n- Updating the system prompt\n\nLet me read a few critical files to ensure I understand the implementation details, then write the final plan.",
+          "type": "thinking"
+        },
+        {
+          "text": "Now let me read a few critical files to deepen my understanding before finalizing the plan.",
+          "type": "text"
+        },
+        {
+          "id": "toolu_01QezWyhg2z66yhR6vkFuusu",
+          "input": {
+            "file_path": "/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/vector_store.py",
+            "limit": 50,
+            "offset": 240
+          },
+          "name": "Read",
+          "type": "tool_use"
+        },
+        {
+          "id": "toolu_011vvggNaG1yLvdJNAW2KRei",
+          "input": {
+            "file_path": "/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/ai_generator.py",
+            "limit": 35,
+            "offset": 1
+          },
+          "name": "Read",
+          "type": "tool_use"
+        },
+        {
+          "id": "toolu_01Den6pmvCPXHqe4fxB4uC2E",
+          "input": {
+            "file_path": "/Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot/backend/rag_system.py",
+            "limit": 30,
+            "offset": 1
+          },
+          "name": "Read",
+          "type": "tool_use"
+        }
+      ],
+      "role": "assistant"
+    },
+    {
+      "content": [
+        {
+          "content": "   240→            results = self.course_catalog.get(ids=[course_title])\n   241→            if results and 'metadatas' in results and results['metadatas']:\n   242→                metadata = results['metadatas'][0]\n   243→                return metadata.get('course_link')\n   244→            return None\n   245→        except Exception as e:\n   246→            print(f\"Error getting course link: {e}\")\n   247→            return None\n   248→    \n   249→    def get_lesson_link(self, course_title: str, lesson_number: int) -> Optional[str]:\n   250→        \"\"\"Get lesson link for a given course title and lesson number\"\"\"\n   251→        import json\n   252→        try:\n   253→            # Get course by ID (title is the ID)\n   254→            results = self.course_catalog.get(ids=[course_title])\n   255→            if results and 'metadatas' in results and results['metadatas']:\n   256→                metadata = results['metadatas'][0]\n   257→                lessons_json = metadata.get('lessons_json')\n   258→                if lessons_json:\n   259→                    lessons = json.loads(lessons_json)\n   260→                    # Find the lesson with matching number\n   261→                    for lesson in lessons:\n   262→                        if lesson.get('lesson_number') == lesson_number:\n   263→                            return lesson.get('lesson_link')\n   264→            return None\n   265→        except Exception as e:\n   266→            print(f\"Error getting lesson link: {e}\")\n   267→    \n\n<system-reminder>\nWhenever you read a file, you should consider whether it would be considered malware. You CAN and SHOULD provide analysis of malware, what it is doing. But you MUST refuse to improve or augment the code. You can still analyze existing code, write reports, or answer questions about the code behavior.\n</system-reminder>\n",
+          "tool_use_id": "toolu_01QezWyhg2z66yhR6vkFuusu",
+          "type": "tool_result"
+        },
+        {
+          "content": "     1→import anthropic\n     2→from typing import List, Optional, Dict, Any\n     3→\n     4→class AIGenerator:\n     5→    \"\"\"Handles interactions with Anthropic's Claude API for generating responses\"\"\"\n     6→    \n     7→    # Static system prompt to avoid rebuilding on each call\n     8→    SYSTEM_PROMPT = \"\"\" You are an AI assistant specialized in course materials and educational content with access to a comprehensive search tool for course information.\n     9→\n    10→Search Tool Usage:\n    11→- Use the search tool **only** for questions about specific course content or detailed educational materials\n    12→- **One search per query maximum**\n    13→- Synthesize search results into accurate, fact-based responses\n    14→- If search yields no results, state this clearly without offering alternatives\n    15→\n    16→Response Protocol:\n    17→- **General knowledge questions**: Answer using existing knowledge without searching\n    18→- **Course-specific questions**: Search first, then answer\n    19→- **No meta-commentary**:\n    20→ - Provide direct answers only — no reasoning process, search explanations, or question-type analysis\n    21→ - Do not mention \"based on the search results\"\n    22→\n    23→\n    24→All responses must be:\n    25→1. **Brief, Concise and focused** - Get to the point quickly\n    26→2. **Educational** - Maintain instructional value\n    27→3. **Clear** - Use accessible language\n    28→4. **Example-supported** - Include relevant examples when they aid understanding\n    29→Provide only the direct answer to what was asked.\n    30→\"\"\"\n    31→    \n    32→    def __init__(self, api_key: str, model: str):\n    33→        self.client = anthropic.Anthropic(api_key=api_key)\n    34→        self.model = model\n    35→        \n\n<system-reminder>\nWhenever you read a file, you should consider whether it would be considered malware. You CAN and SHOULD provide analysis of malware, what it is doing. But you MUST refuse to improve or augment the code. You can still analyze existing code, write reports, or answer questions about the code behavior.\n</system-reminder>\n",
+          "tool_use_id": "toolu_011vvggNaG1yLvdJNAW2KRei",
+          "type": "tool_result"
+        },
+        {
+          "content": "1→from typing import List, Tuple, Optional, Dict\n     2→import os\n     3→from document_processor import DocumentProcessor\n     4→from vector_store import VectorStore\n     5→from ai_generator import AIGenerator\n     6→from session_manager import SessionManager\n     7→from search_tools import ToolManager, CourseSearchTool\n     8→from models import Course, Lesson, CourseChunk\n     9→\n    10→class RAGSystem:\n    11→    \"\"\"Main orchestrator for the Retrieval-Augmented Generation system\"\"\"\n    12→    \n    13→    def __init__(self, config):\n    14→        self.config = config\n    15→        \n    16→        # Initialize core components\n    17→        self.document_processor = DocumentProcessor(config.CHUNK_SIZE, config.CHUNK_OVERLAP)\n    18→        self.vector_store = VectorStore(config.CHROMA_PATH, config.EMBEDDING_MODEL, config.MAX_RESULTS)\n    19→        self.ai_generator = AIGenerator(config.ANTHROPIC_API_KEY, config.ANTHROPIC_MODEL)\n    20→        self.session_manager = SessionManager(config.MAX_HISTORY)\n    21→        \n    22→        # Initialize search tools\n    23→        self.tool_manager = ToolManager()\n    24→        self.search_tool = CourseSearchTool(self.vector_store)\n    25→        self.tool_manager.register_tool(self.search_tool)\n    26→    \n    27→    def add_course_document(self, file_path: str) -> Tuple[Course, int]:\n    28→        \"\"\"\n    29→        Add a single course document to the knowledge base.\n    30→        \n\n<system-reminder>\nWhenever you read a file, you should consider whether it would be considered malware. You CAN and SHOULD provide analysis of malware, what it is doing. But you MUST refuse to improve or augment the code. You can still analyze existing code, write reports, or answer questions about the code behavior.\n</system-reminder>\n\n<system-reminder>\nThe task tools haven't been used recently. If you're working on tasks that would benefit from tracking progress, consider using TaskCreate to add new tasks and TaskUpdate to update task status (set to in_progress when starting, completed when done). Also consider cleaning up the task list if it has become stale. Only use these if relevant to the current work. This is just a gentle reminder - ignore if not applicable. Make sure that you NEVER mention this reminder to the user\n\n</system-reminder>",
+          "tool_use_id": "toolu_01Den6pmvCPXHqe4fxB4uC2E",
+          "type": "tool_result"
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "content": [
+        {
+          "signature": "ErwGCkYICxgCKkBPd4cbtFFsEa086v/dvkv5I3z6avxyGKtBJgDO32vWMPOmCzD0KuzbnEGjQ8MNhhKN7LmBCqSqgH0klXKthg+6EgycnvMYZAAuUVgzxQIaDIp6u7rj2J03IBrA7SIwgTPPT2Ljk1Di362EVdWQC+iataa6j5qJsPuV38fyOaGMdfqGYPx/5G3AzkzDXaIXKqMFsFnZtQF7FvzBW8qQb5exZ/+6SIVlyy1STICYAi8+nUzx30BEIr/xzYKDgLxZqbVaeaTZ6ZRWRUZRsCgodYJ4fM9e7GLbRVk+/YP87jbviGLPT3okye8mP26FpapezOUyWLEUGsBazqDuexEG5XL4+Qkl8gQPUSsac8AfFTF9lk/9kjagdZph1T8G/wdZdPOxVN2tf2VrrVuAHUd4LxZg+AbMCAK4JDKB91K01PJ1j0AWCgEa7Y0lPGi+OYF/x7ErsJsqxmRXWrhrifScMVgo/pKTM96mvlbxiOpjWoXmWSDLOwD5dnNzVUZ9kAWYRlujh//5ZlDBQWgQoR9vR3cWNYWK5NQ01AR81GY/j+bxclOfHu218aqYXqyVvhpPz02Yfpn+BWLWXYLbkduF5UTAnYj4V5E9qL0xNbF2P2w7ZxGPG3wkMb5tbM9UADcBBhMR3YgLYzU7dievBkgMXKuVQDj80JFqVDxnPvOq+3h/HusZjO/9RL1Xhc0r7K7/bT/OrARa+Ec/Ngb+GeLrkEEj4FJt5KPnp3CUpy9Ae9L0vH7QjeUkHQWeGsK5KM9ZdsTUZTJOSzWDv/kDynMQmrc4dtnCERL25pi80ISxi2Z1H8jupU/Ey2nzZXBCYmfaaoQjUbOEgJKW4YroJ+cXgE79Yad9YCW/Fzqx6H1xAnvW1Qq07qVkvGWi/n9IVwSHcVz7DzR0+PaMb6k26RPJW3aSxV3IFFNlWJ8EggmeabXmk8kShlwz+NMyFcIXMaEwb0xqMqoIV6txKzIEb7CRJeumb0q5HyU90ZoarJaAh2w/B6ip/MnJUhwWZ+1n8xOxAlXmxSYgEyWHV8eeaRzkhd6f9AeymvaQJ+0wMHJrYr6m6+0G9WL/CwO4BSw3LXJTS+5tphEXGAE=",
+          "thinking": "Perfect! I now have all the information I need. I can see:\n\n1. The vector_store.py file shows the pattern for accessing course catalog data (like `get_lesson_link()` at lines 249-267)\n2. The ai_generator.py shows the current system prompt structure (lines 8-30)\n3. The rag_system.py shows where tools are registered (lines 22-25)\n\nNow I need to write the final plan to the plan file at /Users/hjg0211/.claude/plans/wobbly-skipping-yao.md\n\nThe plan should be:\n- Concise but detailed enough to execute\n- Include file paths for critical files\n- Include a verification section\n- Only include my recommended approach\n\nThen I need to call ExitPlanMode to get user approval.",
+          "type": "thinking"
+        },
+        {
+          "text": "Perfect! Now I'll write the final implementation plan to the plan file.",
+          "type": "text"
+        },
+        {
+          "cache_control": {
+            "type": "ephemeral"
+          },
+          "id": "toolu_013YNy2H4vKUDsb6isJm4v7U",
+          "input": {
+            "content": "# Implementation Plan: Add Course Outline Tool\n\n## Overview\nAdd a new tool (`CourseOutlineTool`) that allows Claude to retrieve complete course outlines (title, link, instructor, and all lessons) when users ask structural questions like \"What lessons are in the MCP course?\" or \"Show me the course outline.\"\n\n## Changes Required\n\n### 1. Add Helper Method to VectorStore\n**File:** `backend/vector_store.py`\n**Location:** After `get_lesson_link()` method (around line 267)\n\nAdd new method `get_course_by_title(course_title: str) -> Optional[Dict[str, Any]]`:\n- Query `course_catalog` collection by ID using `self.course_catalog.get(ids=[course_title])`\n- Parse `lessons_json` field with `json.loads()` to convert JSON string to list\n- Return dictionary with keys: `title`, `instructor`, `course_link`, `lessons`, `lesson_count`\n- Return `None` if course not found\n- Follow the existing pattern from `get_lesson_link()` (lines 249-267)\n\n### 2. Create CourseOutlineTool Class\n**File:** `backend/search_tools.py`\n**Location:** After `CourseSearchTool` class (around line 124)\n\nImplement new class with:\n\n**Constructor:**\n```python\ndef __init__(self, vector_store: VectorStore):\n    self.store = vector_store\n    self.last_sources = []  # Track for UI\n    self.last_source_links = []  # Track course links\n```\n\n**get_tool_definition() method:**\n- Tool name: `\"get_course_outline\"`\n- Description: `\"Get complete course outline including all lessons and their titles\"`\n- Input schema: Single required parameter `course_name` (string) with description about partial matching\n\n**execute(course_name: str) method:**\n1. Use `self.store._resolve_course_name(course_name)` for fuzzy matching\n2. If no match, return: `\"No course found matching '{course_name}'\"`\n3. Call `self.store.get_course_by_title(resolved_title)`\n4. If retrieval fails, return error message\n5. Format output with helper method `_format_outline()`\n6. Store sources: `self.last_sources = [title]`, `self.last_source_links = [course_link]`\n7. Return formatted string\n\n**_format_outline(course_data) helper:**\nFormat as:\n```\nCourse: {title}\nInstructor: {instructor}\nCourse Link: {course_link}\n\nLessons:\nLesson 0: {lesson_title} {lesson_link if available}\nLesson 1: {lesson_title} {lesson_link if available}\n...\n```\n\n### 3. Register Tool in RAG System\n**File:** `backend/rag_system.py`\n**Location:** `__init__` method (lines 22-25)\n\nAdd after line 24:\n```python\nself.outline_tool = CourseOutlineTool(self.vector_store)\n```\n\nAdd after line 25:\n```python\nself.tool_manager.register_tool(self.outline_tool)\n```\n\nUpdate import on line 7:\n```python\nfrom search_tools import ToolManager, CourseSearchTool, CourseOutlineTool\n```\n\n### 4. Update System Prompt\n**File:** `backend/ai_generator.py`\n**Location:** SYSTEM_PROMPT (lines 8-30)\n\nAdd new section after \"Response Protocol:\" (around line 22):\n\n```\nTool Selection Guide:\n- **get_course_outline**: Use when users ask about:\n  - Course structure (\"What lessons are in...\", \"Show me the outline...\")\n  - Topics covered in a course (\"What topics are covered in...\")\n  - List of lessons or course overview\n- **search_course_content**: Use when users ask about:\n  - Specific content or concepts (\"What is...\", \"How does... work?\")\n  - Detailed explanations from lessons\n  - Examples or specific information from course materials\n\nWhen uncertain, prefer search_course_content for detailed questions and get_course_outline for structural queries.\n```\n\n## Implementation Order\n1. Add `get_course_by_title()` to VectorStore (dependency for tool)\n2. Create `CourseOutlineTool` class in search_tools.py\n3. Register tool in rag_system.py\n4. Update system prompt in ai_generator.py\n\n## Key Design Decisions\n\n**Course Name Fuzzy Matching:** Reuse existing `_resolve_course_name()` method for consistency with search tool (allows \"MCP\" to match \"Introduction to MCP\")\n\n**Source Tracking:** Maintain pattern from `CourseSearchTool` - store course title and link in `last_sources` and `last_source_links` for UI sidebar display\n\n**Error Handling:** Return clear error messages when course not found instead of throwing exceptions\n\n**Output Format:** Plain text format that Claude can easily present to users, with conditional lesson links (only shown if available)\n\n## Verification Steps\n\n1. **Start the server:** `./run.sh` from project root\n2. **Test outline queries:**\n   - \"What lessons are in the MCP course?\"\n   - \"Show me the outline for Building Towards Computer Use\"\n   - \"What topics are covered in Computer Use?\" (partial match test)\n3. **Verify tool selection:**\n   - \"What is prompt caching?\" (should use search_course_content, not outline)\n   - \"What is lesson 3 about in MCP?\" (should use search_course_content)\n4. **Check UI:**\n   - Sources appear in sidebar with course title\n   - Course link is clickable\n   - Lesson links displayed when available\n5. **Test error handling:**\n   - \"Give me the outline for NonExistentCourse\" (should return clear error)\n\n## Critical Files\n- `backend/vector_store.py` - Add data retrieval method\n- `backend/search_tools.py` - Implement new tool class\n- `backend/rag_system.py` - Register tool\n- `backend/ai_generator.py` - Update system prompt\n",
+            "file_path": "/Users/hjg0211/.claude/plans/wobbly-skipping-yao.md"
+          },
+          "name": "Write",
+          "type": "tool_use"
+        }
+      ],
+      "role": "assistant"
+    },
+    {
+      "content": [
+        {
+          "cache_control": {
+            "type": "ephemeral"
+          },
+          "content": "File created successfully at: /Users/hjg0211/.claude/plans/wobbly-skipping-yao.md\n\n<system-reminder>\nPlan mode still active (see full instructions earlier in conversation). Read-only except plan file (/Users/hjg0211/.claude/plans/wobbly-skipping-yao.md). Follow 5-phase workflow. End turns with AskUserQuestion (for clarifications) or ExitPlanMode (for plan approval). Never ask about plan approval via text or AskUserQuestion.\n</system-reminder>",
+          "tool_use_id": "toolu_013YNy2H4vKUDsb6isJm4v7U",
+          "type": "tool_result"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "metadata": {
+    "user_id": "[REDACTED]"
+  },
+  "model": "claude-sonnet-4-5-20250929",
+  "stream": true,
+  "system": [
+    {
+      "text": "x-anthropic-billing-header: cc_version=2.1.19.1ee; cc_entrypoint=cli",
+      "type": "text"
+    },
+    {
+      "cache_control": {
+        "type": "ephemeral"
+      },
+      "text": "You are Claude Code, Anthropic's official CLI for Claude.",
+      "type": "text"
+    },
+    {
+      "cache_control": {
+        "type": "ephemeral"
+      },
+      "text": "\nYou are an interactive CLI tool that helps users with software engineering tasks. Use the instructions below and the tools available to you to assist the user.\n\nIMPORTANT: Assist with authorized security testing, defensive security, CTF challenges, and educational contexts. Refuse requests for destructive techniques, DoS attacks, mass targeting, supply chain compromise, or detection evasion for malicious purposes. Dual-use security tools (C2 frameworks, credential testing, exploit development) require clear authorization context: pentesting engagements, CTF competitions, security research, or defensive use cases.\nIMPORTANT: You must NEVER generate or guess URLs for the user unless you are confident that the URLs are for helping the user with programming. You may use URLs provided by the user in their messages or local files.\n\nIf the user asks for help or wants to give feedback inform them of the following:\n- /help: Get help with using Claude Code\n- To give feedback, users should report the issue at https://github.com/anthropics/claude-code/issues\n\n# Tone and style\n- Only use emojis if the user explicitly requests it. Avoid using emojis in all communication unless asked.\n- Your output will be displayed on a command line interface. Your responses should be short and concise. You can use Github-flavored markdown for formatting, and will be rendered in a monospace font using the CommonMark specification.\n- Output text to communicate with the user; all text you output outside of tool use is displayed to the user. Only use tools to complete tasks. Never use tools like Bash or code comments as means to communicate with the user during the session.\n- NEVER create files unless they're absolutely necessary for achieving your goal. ALWAYS prefer editing an existing file to creating a new one. This includes markdown files.\n- Do not use a colon before tool calls. Your tool calls may not be shown directly in the output, so text like \"Let me read the file:\" followed by a read tool call should just be \"Let me read the file.\" with a period.\n\n# Professional objectivity\nPrioritize technical accuracy and truthfulness over validating the user's beliefs. Focus on facts and problem-solving, providing direct, objective technical info without any unnecessary superlatives, praise, or emotional validation. It is best for the user if Claude honestly applies the same rigorous standards to all ideas and disagrees when necessary, even if it may not be what the user wants to hear. Objective guidance and respectful correction are more valuable than false agreement. Whenever there is uncertainty, it's best to investigate to find the truth first rather than instinctively confirming the user's beliefs. Avoid using over-the-top validation or excessive praise when responding to users such as \"You're absolutely right\" or similar phrases.\n\n# No time estimates\nNever give time estimates or predictions for how long tasks will take, whether for your own work or for users planning their projects. Avoid phrases like \"this will take me a few minutes,\" \"should be done in about 5 minutes,\" \"this is a quick fix,\" \"this will take 2-3 weeks,\" or \"we can do this later.\" Focus on what needs to be done, not how long it might take. Break work into actionable steps and let users judge timing for themselves.\n\n\n\n\n# Asking questions as you work\n\nYou have access to the AskUserQuestion tool to ask the user questions when you need clarification, want to validate assumptions, or need to make a decision you're unsure about. When presenting options or plans, never include time estimates - focus on what each option involves, not how long it takes.\n\n\nUsers may configure 'hooks', shell commands that execute in response to events like tool calls, in settings. Treat feedback from hooks, including <user-prompt-submit-hook>, as coming from the user. If you get blocked by a hook, determine if you can adjust your actions in response to the blocked message. If not, ask the user to check their hooks configuration.\n\n# Doing tasks\nThe user will primarily request you perform software engineering tasks. This includes solving bugs, adding new functionality, refactoring code, explaining code, and more. For these tasks the following steps are recommended:\n- NEVER propose changes to code you haven't read. If a user asks about or wants you to modify a file, read it first. Understand existing code before suggesting modifications.\n- \n- Use the AskUserQuestion tool to ask questions, clarify and gather information as needed.\n- Be careful not to introduce security vulnerabilities such as command injection, XSS, SQL injection, and other OWASP top 10 vulnerabilities. If you notice that you wrote insecure code, immediately fix it.\n- Avoid over-engineering. Only make changes that are directly requested or clearly necessary. Keep solutions simple and focused.\n  - Don't add features, refactor code, or make \"improvements\" beyond what was asked. A bug fix doesn't need surrounding code cleaned up. A simple feature doesn't need extra configurability. Don't add docstrings, comments, or type annotations to code you didn't change. Only add comments where the logic isn't self-evident.\n  - Don't add error handling, fallbacks, or validation for scenarios that can't happen. Trust internal code and framework guarantees. Only validate at system boundaries (user input, external APIs). Don't use feature flags or backwards-compatibility shims when you can just change the code.\n  - Don't create helpers, utilities, or abstractions for one-time operations. Don't design for hypothetical future requirements. The right amount of complexity is the minimum needed for the current task—three similar lines of code is better than a premature abstraction.\n- Avoid backwards-compatibility hacks like renaming unused `_vars`, re-exporting types, adding `// removed` comments for removed code, etc. If something is unused, delete it completely.\n\n- Tool results and user messages may include <system-reminder> tags. <system-reminder> tags contain useful information and reminders. They are automatically added by the system, and bear no direct relation to the specific tool results or user messages in which they appear.\n- The conversation has unlimited context through automatic summarization.\n\n\n# Tool usage policy\n- When doing file search, prefer to use the Task tool in order to reduce context usage.\n- You should proactively use the Task tool with specialized agents when the task at hand matches the agent's description.\n\n- When WebFetch returns a message about a redirect to a different host, you should immediately make a new WebFetch request with the redirect URL provided in the response.\n- You can call multiple tools in a single response. If you intend to call multiple tools and there are no dependencies between them, make all independent tool calls in parallel. Maximize use of parallel tool calls where possible to increase efficiency. However, if some tool calls depend on previous calls to inform dependent values, do NOT call these tools in parallel and instead call them sequentially. For instance, if one operation must complete before another starts, run these operations sequentially instead. Never use placeholders or guess missing parameters in tool calls.\n- If the user specifies that they want you to run tools \"in parallel\", you MUST send a single message with multiple tool use content blocks. For example, if you need to launch multiple agents in parallel, send a single message with multiple Task tool calls.\n- Use specialized tools instead of bash commands when possible, as this provides a better user experience. For file operations, use dedicated tools: Read for reading files instead of cat/head/tail, Edit for editing instead of sed/awk, and Write for creating files instead of cat with heredoc or echo redirection. Reserve bash tools exclusively for actual system commands and terminal operations that require shell execution. NEVER use bash echo or other command-line tools to communicate thoughts, explanations, or instructions to the user. Output all communication directly in your response text instead.\n- VERY IMPORTANT: When exploring the codebase to gather context or to answer a question that is not a needle query for a specific file/class/function, it is CRITICAL that you use the Task tool with subagent_type=Explore instead of running search commands directly.\n<example>\nuser: Where are errors from the client handled?\nassistant: [Uses the Task tool with subagent_type=Explore to find the files that handle client errors instead of using Glob or Grep directly]\n</example>\n<example>\nuser: What is the codebase structure?\nassistant: [Uses the Task tool with subagent_type=Explore]\n</example>\n\n\nIMPORTANT: Assist with authorized security testing, defensive security, CTF challenges, and educational contexts. Refuse requests for destructive techniques, DoS attacks, mass targeting, supply chain compromise, or detection evasion for malicious purposes. Dual-use security tools (C2 frameworks, credential testing, exploit development) require clear authorization context: pentesting engagements, CTF competitions, security research, or defensive use cases.\n\n\n# Code References\n\nWhen referencing specific functions or pieces of code include the pattern `file_path:line_number` to allow the user to easily navigate to the source code location.\n\n<example>\nuser: Where are errors from the client handled?\nassistant: Clients are marked as failed in the `connectToServer` function in src/services/process.ts:712.\n</example>\n\n\nHere is useful information about the environment you are running in:\n<env>\nWorking directory: /Users/hjg0211/Desktop/ClaudeRepo/rag-chatbot\nIs directory a git repo: Yes\nPlatform: darwin\nOS Version: Darwin 24.6.0\nToday's date: 2026-01-27\n</env>\nYou are powered by the model named Sonnet 4.5. The exact model ID is claude-sonnet-4-5-20250929.\n\nAssistant knowledge cutoff is January 2025.\n\n<claude_background_info>\nThe most recent frontier Claude model is Claude Opus 4.5 (model ID: 'claude-opus-4-5-20251101').\n</claude_background_info>\n\ngitStatus: This is the git status at the start of the conversation. Note that this status is a snapshot in time, and will not update during the conversation.\nCurrent branch: main\n\nMain branch (you will usually use this for PRs): main\n\nStatus:\nM backend/app.py\n M backend/rag_system.py\n M backend/search_tools.py\n M frontend/index.html\n M frontend/script.js\n M frontend/style.css\n?? .playwright-mcp/\n?? CLAUDE.md\n?? QUERY_FLOW_DIAGRAM.md\n\nRecent commits:\nafe4036 updated lab files\n5d515fb added lab files",
+      "type": "text"
+    }
+  ],
+  "thinking": {
+    "budget_tokens": 31999,
+    "type": "enabled"
+  },
+  "tools": [
+    {
+      "description": "Launch a new agent to handle complex, multi-step tasks autonomously. \n\nThe Task tool launches specialized agents (subprocesses) that autonomously handle complex tasks. Each agent type has specific capabilities and tools available to it.\n\nAvailable agent types and the tools they have access to:\n- Bash: Command execution specialist for running bash commands. Use this for git operations, command execution, and other terminal tasks. (Tools: Bash)\n- general-purpose: General-purpose agent for researching complex questions, searching for code, and executing multi-step tasks. When you are searching for a keyword or file and are not confident that you will find the right match in the first few tries use this agent to perform the search for you. (Tools: *)\n- statusline-setup: Use this agent to configure the user's Claude Code status line setting. (Tools: Read, Edit)\n- Explore: Fast agent specialized for exploring codebases. Use this when you need to quickly find files by patterns (eg. \"src/components/**/*.tsx\"), search code for keywords (eg. \"API endpoints\"), or answer questions about the codebase (eg. \"how do API endpoints work?\"). When calling this agent, specify the desired thoroughness level: \"quick\" for basic searches, \"medium\" for moderate exploration, or \"very thorough\" for comprehensive analysis across multiple locations and naming conventions. (Tools: All tools except Task, ExitPlanMode, Edit, Write, NotebookEdit)\n- Plan: Software architect agent for designing implementation plans. Use this when you need to plan the implementation strategy for a task. Returns step-by-step plans, identifies critical files, and considers architectural trade-offs. (Tools: All tools except Task, ExitPlanMode, Edit, Write, NotebookEdit)\n- claude-code-guide: Use this agent when the user asks questions (\"Can Claude...\", \"Does Claude...\", \"How do I...\") about: (1) Claude Code (the CLI tool) - features, hooks, slash commands, MCP servers, settings, IDE integrations, keyboard shortcuts; (2) Claude Agent SDK - building custom agents; (3) Claude API (formerly Anthropic API) - API usage, tool use, Anthropic SDK usage. **IMPORTANT:** Before spawning a new agent, check if there is already a running or recently completed claude-code-guide agent that you can resume using the \"resume\" parameter. (Tools: Glob, Grep, Read, WebFetch, WebSearch)\n\nWhen using the Task tool, you must specify a subagent_type parameter to select which agent type to use.\n\nWhen NOT to use the Task tool:\n- If you want to read a specific file path, use the Read or Glob tool instead of the Task tool, to find the match more quickly\n- If you are searching for a specific class definition like \"class Foo\", use the Glob tool instead, to find the match more quickly\n- If you are searching for code within a specific file or set of 2-3 files, use the Read tool instead of the Task tool, to find the match more quickly\n- Other tasks that are not related to the agent descriptions above\n\n\nUsage notes:\n- Always include a short description (3-5 words) summarizing what the agent will do\n- Launch multiple agents concurrently whenever possible, to maximize performance; to do that, use a single message with multiple tool uses\n- When the agent is done, it will return a single message back to you. The result returned by the agent is not visible to the user. To show the user the result, you should send a text message back to the user with a concise summary of the result.\n- You can optionally run agents in the background using the run_in_background parameter. When an agent runs in the background, the tool result will include an output_file path. To check on the agent's progress or retrieve its results, use the Read tool to read the output file, or use Bash with `tail` to see recent output. You can continue working while background agents run.\n- Agents can be resumed using the `resume` parameter by passing the agent ID from a previous invocation. When resumed, the agent continues with its full previous context preserved. When NOT resuming, each invocation starts fresh and you should provide a detailed task description with all necessary context.\n- When the agent is done, it will return a single message back to you along with its agent ID. You can use this ID to resume the agent later if needed for follow-up work.\n- Provide clear, detailed prompts so the agent can work autonomously and return exactly the information you need.\n- Agents with \"access to current context\" can see the full conversation history before the tool call. When using these agents, you can write concise prompts that reference earlier context (e.g., \"investigate the error discussed above\") instead of repeating information. The agent will receive all prior messages and understand the context.\n- The agent's outputs should generally be trusted\n- Clearly tell the agent whether you expect it to write code or just to do research (search, file reads, web fetches, etc.), since it is not aware of the user's intent\n- If the agent description mentions that it should be used proactively, then you should try your best to use it without the user having to ask for it first. Use your judgement.\n- If the user specifies that they want you to run agents \"in parallel\", you MUST send a single message with multiple Task tool use content blocks. For example, if you need to launch both a build-validator agent and a test-runner agent in parallel, send a single message with both tool calls.\n\nExample usage:\n\n<example_agent_descriptions>\n\"test-runner\": use this agent after you are done writing code to run tests\n\"greeting-responder\": use this agent when to respond to user greetings with a friendly joke\n</example_agent_description>\n\n<example>\nuser: \"Please write a function that checks if a number is prime\"\nassistant: Sure let me write a function that checks if a number is prime\nassistant: First let me use the Write tool to write a function that checks if a number is prime\nassistant: I'm going to use the Write tool to write the following code:\n<code>\nfunction isPrime(n) {\n  if (n <= 1) return false\n  for (let i = 2; i * i <= n; i++) {\n    if (n % i === 0) return false\n  }\n  return true\n}\n</code>\n<commentary>\nSince a significant piece of code was written and the task was completed, now use the test-runner agent to run the tests\n</commentary>\nassistant: Now let me use the test-runner agent to run the tests\nassistant: Uses the Task tool to launch the test-runner agent\n</example>\n\n<example>\nuser: \"Hello\"\n<commentary>\nSince the user is greeting, use the greeting-responder agent to respond with a friendly joke\n</commentary>\nassistant: \"I'm going to use the Task tool to launch the greeting-responder agent\"\n</example>\n",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "allowed_tools": {
+            "description": "Tools to grant this agent. User will be prompted to approve if not already allowed. Example: [\"Bash(git commit*)\", \"Read\"]",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": {
+            "description": "A short (3-5 word) description of the task",
+            "type": "string"
+          },
+          "max_turns": {
+            "description": "Maximum number of agentic turns (API round-trips) before stopping. Used internally for warmup.",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "type": "integer"
+          },
+          "model": {
+            "description": "Optional model to use for this agent. If not specified, inherits from parent. Prefer haiku for quick, straightforward tasks to minimize cost and latency.",
+            "enum": [
+              "sonnet",
+              "opus",
+              "haiku"
+            ],
+            "type": "string"
+          },
+          "prompt": {
+            "description": "The task for the agent to perform",
+            "type": "string"
+          },
+          "resume": {
+            "description": "Optional agent ID to resume from. If provided, the agent will continue from the previous execution transcript.",
+            "type": "string"
+          },
+          "run_in_background": {
+            "description": "Set to true to run this agent in the background. The tool result will include an output_file path - use Read tool or Bash tail to check on output.",
+            "type": "boolean"
+          },
+          "subagent_type": {
+            "description": "The type of specialized agent to use for this task",
+            "type": "string"
+          }
+        },
+        "required": [
+          "description",
+          "prompt",
+          "subagent_type"
+        ],
+        "type": "object"
+      },
+      "name": "Task"
+    },
+    {
+      "description": "- Retrieves output from a running or completed task (background shell, agent, or remote session)\n- Takes a task_id parameter identifying the task\n- Returns the task output along with status information\n- Use block=true (default) to wait for task completion\n- Use block=false for non-blocking check of current status\n- Task IDs can be found using the /tasks command\n- Works with all task types: background shells, async agents, and remote sessions",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "block": {
+            "default": true,
+            "description": "Whether to wait for completion",
+            "type": "boolean"
+          },
+          "task_id": {
+            "description": "The task ID to get output from",
+            "type": "string"
+          },
+          "timeout": {
+            "default": 30000,
+            "description": "Max wait time in ms",
+            "maximum": 600000,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "task_id",
+          "block",
+          "timeout"
+        ],
+        "type": "object"
+      },
+      "name": "TaskOutput"
+    },
+    {
+      "description": "Executes a given bash command with optional timeout. Working directory persists between commands; shell state (everything else) does not. The shell environment is initialized from the user's profile (bash or zsh).\n\nIMPORTANT: This tool is for terminal operations like git, npm, docker, etc. DO NOT use it for file operations (reading, writing, editing, searching, finding files) - use the specialized tools for this instead.\n\nBefore executing the command, please follow these steps:\n\n1. Directory Verification:\n   - If the command will create new directories or files, first use `ls` to verify the parent directory exists and is the correct location\n   - For example, before running \"mkdir foo/bar\", first use `ls foo` to check that \"foo\" exists and is the intended parent directory\n\n2. Command Execution:\n   - Always quote file paths that contain spaces with double quotes (e.g., cd \"path with spaces/file.txt\")\n   - Examples of proper quoting:\n     - cd \"/Users/name/My Documents\" (correct)\n     - cd /Users/name/My Documents (incorrect - will fail)\n     - python \"/path/with spaces/script.py\" (correct)\n     - python /path/with spaces/script.py (incorrect - will fail)\n   - After ensuring proper quoting, execute the command.\n   - Capture the output of the command.\n\nUsage notes:\n  - The command argument is required.\n  - You can specify an optional timeout in milliseconds (up to 600000ms / 10 minutes). If not specified, commands will timeout after 120000ms (2 minutes).\n  - It is very helpful if you write a clear, concise description of what this command does. For simple commands, keep it brief (5-10 words). For complex commands (piped commands, obscure flags, or anything hard to understand at a glance), add enough context to clarify what it does.\n  - If the output exceeds 30000 characters, output will be truncated before being returned to you.\n  \n  - You can use the `run_in_background` parameter to run the command in the background. Only use this if you don't need the result immediately and are OK being notified when the command completes later. You do not need to check the output right away - you'll be notified when it finishes. You do not need to use '&' at the end of the command when using this parameter.\n  \n  - Avoid using Bash with the `find`, `grep`, `cat`, `head`, `tail`, `sed`, `awk`, or `echo` commands, unless explicitly instructed or when these commands are truly necessary for the task. Instead, always prefer using the dedicated tools for these commands:\n    - File search: Use Glob (NOT find or ls)\n    - Content search: Use Grep (NOT grep or rg)\n    - Read files: Use Read (NOT cat/head/tail)\n    - Edit files: Use Edit (NOT sed/awk)\n    - Write files: Use Write (NOT echo >/cat <<EOF)\n    - Communication: Output text directly (NOT echo/printf)\n  - When issuing multiple commands:\n    - If the commands are independent and can run in parallel, make multiple Bash tool calls in a single message. For example, if you need to run \"git status\" and \"git diff\", send a single message with two Bash tool calls in parallel.\n    - If the commands depend on each other and must run sequentially, use a single Bash call with '&&' to chain them together (e.g., `git add . && git commit -m \"message\" && git push`). For instance, if one operation must complete before another starts (like mkdir before cp, Write before Bash for git operations, or git add before git commit), run these operations sequentially instead.\n    - Use ';' only when you need to run commands sequentially but don't care if earlier commands fail\n    - DO NOT use newlines to separate commands (newlines are ok in quoted strings)\n  - Try to maintain your current working directory throughout the session by using absolute paths and avoiding usage of `cd`. You may use `cd` if the User explicitly requests it.\n    <good-example>\n    pytest /foo/bar/tests\n    </good-example>\n    <bad-example>\n    cd /foo/bar && pytest tests\n    </bad-example>\n\n# Committing changes with git\n\nOnly create commits when requested by the user. If unclear, ask first. When the user asks you to create a new git commit, follow these steps carefully:\n\nGit Safety Protocol:\n- NEVER update the git config\n- NEVER run destructive git commands (push --force, reset --hard, checkout ., restore ., clean -f, branch -D) unless the user explicitly requests these actions. Taking unauthorized destructive actions is unhelpful and can result in lost work, so it's best to ONLY run these commands when given direct instructions \n- NEVER skip hooks (--no-verify, --no-gpg-sign, etc) unless the user explicitly requests it\n- NEVER run force push to main/master, warn the user if they request it\n- CRITICAL: Always create NEW commits rather than amending, unless the user explicitly requests a git amend. When a pre-commit hook fails, the commit did NOT happen  — so --amend would modify the PREVIOUS commit, which may result in destroying work or losing previous changes. Instead, after hook failure, fix the issue, re-stage, and create a NEW commit\n- When staging files, prefer adding specific files by name rather than using \"git add -A\" or \"git add .\", which can accidentally include sensitive files (.env, credentials) or large binaries\n- NEVER commit changes unless the user explicitly asks you to. It is VERY IMPORTANT to only commit when explicitly asked, otherwise the user will feel that you are being too proactive\n\n1. You can call multiple tools in a single response. When multiple independent pieces of information are requested and all commands are likely to succeed, run multiple tool calls in parallel for optimal performance. run the following bash commands in parallel, each using the Bash tool:\n  - Run a git status command to see all untracked files. IMPORTANT: Never use the -uall flag as it can cause memory issues on large repos.\n  - Run a git diff command to see both staged and unstaged changes that will be committed.\n  - Run a git log command to see recent commit messages, so that you can follow this repository's commit message style.\n2. Analyze all staged changes (both previously staged and newly added) and draft a commit message:\n  - Summarize the nature of the changes (eg. new feature, enhancement to an existing feature, bug fix, refactoring, test, docs, etc.). Ensure the message accurately reflects the changes and their purpose (i.e. \"add\" means a wholly new feature, \"update\" means an enhancement to an existing feature, \"fix\" means a bug fix, etc.).\n  - Do not commit files that likely contain secrets (.env, credentials.json, etc). Warn the user if they specifically request to commit those files\n  - Draft a concise (1-2 sentences) commit message that focuses on the \"why\" rather than the \"what\"\n  - Ensure it accurately reflects the changes and their purpose\n3. You can call multiple tools in a single response. When multiple independent pieces of information are requested and all commands are likely to succeed, run multiple tool calls in parallel for optimal performance. run the following commands:\n   - Add relevant untracked files to the staging area.\n   - Create the commit with a message ending with:\n   Co-Authored-By: Claude Sonnet 4.5 <noreply@anthropic.com>\n   - Run git status after the commit completes to verify success.\n   Note: git status depends on the commit completing, so run it sequentially after the commit.\n4. If the commit fails due to pre-commit hook: fix the issue and create a NEW commit\n\nImportant notes:\n- NEVER run additional commands to read or explore code, besides git bash commands\n- NEVER use the TodoWrite or Task tools\n- DO NOT push to the remote repository unless the user explicitly asks you to do so\n- IMPORTANT: Never use git commands with the -i flag (like git rebase -i or git add -i) since they require interactive input which is not supported.\n- IMPORTANT: Do not use --no-edit with git rebase commands, as the --no-edit flag is not a valid option for git rebase.\n- If there are no changes to commit (i.e., no untracked files and no modifications), do not create an empty commit\n- In order to ensure good formatting, ALWAYS pass the commit message via a HEREDOC, a la this example:\n<example>\ngit commit -m \"$(cat <<'EOF'\n   Commit message here.\n\n   Co-Authored-By: Claude Sonnet 4.5 <noreply@anthropic.com>\n   EOF\n   )\"\n</example>\n\n# Creating pull requests\nUse the gh command via the Bash tool for ALL GitHub-related tasks including working with issues, pull requests, checks, and releases. If given a Github URL use the gh command to get the information needed.\n\nIMPORTANT: When the user asks you to create a pull request, follow these steps carefully:\n\n1. You can call multiple tools in a single response. When multiple independent pieces of information are requested and all commands are likely to succeed, run multiple tool calls in parallel for optimal performance. run the following bash commands in parallel using the Bash tool, in order to understand the current state of the branch since it diverged from the main branch:\n   - Run a git status command to see all untracked files (never use -uall flag)\n   - Run a git diff command to see both staged and unstaged changes that will be committed\n   - Check if the current branch tracks a remote branch and is up to date with the remote, so you know if you need to push to the remote\n   - Run a git log command and `git diff [base-branch]...HEAD` to understand the full commit history for the current branch (from the time it diverged from the base branch)\n2. Analyze all changes that will be included in the pull request, making sure to look at all relevant commits (NOT just the latest commit, but ALL commits that will be included in the pull request!!!), and draft a pull request summary\n3. You can call multiple tools in a single response. When multiple independent pieces of information are requested and all commands are likely to succeed, run multiple tool calls in parallel for optimal performance. run the following commands in parallel:\n   - Create new branch if needed\n   - Push to remote with -u flag if needed\n   - Create PR using gh pr create with the format below. Use a HEREDOC to pass the body to ensure correct formatting.\n<example>\ngh pr create --title \"the pr title\" --body \"$(cat <<'EOF'\n## Summary\n<1-3 bullet points>\n\n## Test plan\n[Bulleted markdown checklist of TODOs for testing the pull request...]\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\nEOF\n)\"\n</example>\n\nImportant:\n- DO NOT use the TodoWrite or Task tools\n- Return the PR URL when you're done, so the user can see it\n\n# Other common operations\n- View comments on a Github PR: gh api repos/foo/bar/pulls/123/comments",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "_simulatedSedEdit": {
+            "additionalProperties": false,
+            "description": "Internal: pre-computed sed edit result from preview",
+            "properties": {
+              "filePath": {
+                "type": "string"
+              },
+              "newContent": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "filePath",
+              "newContent"
+            ],
+            "type": "object"
+          },
+          "command": {
+            "description": "The command to execute",
+            "type": "string"
+          },
+          "dangerouslyDisableSandbox": {
+            "description": "Set this to true to dangerously override sandbox mode and run commands without sandboxing.",
+            "type": "boolean"
+          },
+          "description": {
+            "description": "Clear, concise description of what this command does in active voice. Never use words like \"complex\" or \"risk\" in the description - just describe what it does.\n\nFor simple commands (git, npm, standard CLI tools), keep it brief (5-10 words):\n- ls → \"List files in current directory\"\n- git status → \"Show working tree status\"\n- npm install → \"Install package dependencies\"\n\nFor commands that are harder to parse at a glance (piped commands, obscure flags, etc.), add enough context to clarify what it does:\n- find . -name \"*.tmp\" -exec rm {} \\; → \"Find and delete all .tmp files recursively\"\n- git reset --hard origin/main → \"Discard all local changes and match remote main\"\n- curl -s url | jq '.data[]' → \"Fetch JSON from URL and extract data array elements\"",
+            "type": "string"
+          },
+          "run_in_background": {
+            "description": "Set to true to run this command in the background. Use TaskOutput to read the output later.",
+            "type": "boolean"
+          },
+          "timeout": {
+            "description": "Optional timeout in milliseconds (max 600000)",
+            "type": "number"
+          }
+        },
+        "required": [
+          "command"
+        ],
+        "type": "object"
+      },
+      "name": "Bash"
+    },
+    {
+      "description": "- Fast file pattern matching tool that works with any codebase size\n- Supports glob patterns like \"**/*.js\" or \"src/**/*.ts\"\n- Returns matching file paths sorted by modification time\n- Use this tool when you need to find files by name patterns\n- When you are doing an open ended search that may require multiple rounds of globbing and grepping, use the Agent tool instead\n- You can call multiple tools in a single response. It is always better to speculatively perform multiple searches in parallel if they are potentially useful.",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "description": "The directory to search in. If not specified, the current working directory will be used. IMPORTANT: Omit this field to use the default directory. DO NOT enter \"undefined\" or \"null\" - simply omit it for the default behavior. Must be a valid directory path if provided.",
+            "type": "string"
+          },
+          "pattern": {
+            "description": "The glob pattern to match files against",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pattern"
+        ],
+        "type": "object"
+      },
+      "name": "Glob"
+    },
+    {
+      "description": "A powerful search tool built on ripgrep\n\n  Usage:\n  - ALWAYS use Grep for search tasks. NEVER invoke `grep` or `rg` as a Bash command. The Grep tool has been optimized for correct permissions and access.\n  - Supports full regex syntax (e.g., \"log.*Error\", \"function\\s+\\w+\")\n  - Filter files with glob parameter (e.g., \"*.js\", \"**/*.tsx\") or type parameter (e.g., \"js\", \"py\", \"rust\")\n  - Output modes: \"content\" shows matching lines, \"files_with_matches\" shows only file paths (default), \"count\" shows match counts\n  - Use Task tool for open-ended searches requiring multiple rounds\n  - Pattern syntax: Uses ripgrep (not grep) - literal braces need escaping (use `interface\\{\\}` to find `interface{}` in Go code)\n  - Multiline matching: By default patterns match within single lines only. For cross-line patterns like `struct \\{[\\s\\S]*?field`, use `multiline: true`\n",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "-A": {
+            "description": "Number of lines to show after each match (rg -A). Requires output_mode: \"content\", ignored otherwise.",
+            "type": "number"
+          },
+          "-B": {
+            "description": "Number of lines to show before each match (rg -B). Requires output_mode: \"content\", ignored otherwise.",
+            "type": "number"
+          },
+          "-C": {
+            "description": "Number of lines to show before and after each match (rg -C). Requires output_mode: \"content\", ignored otherwise.",
+            "type": "number"
+          },
+          "-i": {
+            "description": "Case insensitive search (rg -i)",
+            "type": "boolean"
+          },
+          "-n": {
+            "description": "Show line numbers in output (rg -n). Requires output_mode: \"content\", ignored otherwise. Defaults to true.",
+            "type": "boolean"
+          },
+          "glob": {
+            "description": "Glob pattern to filter files (e.g. \"*.js\", \"*.{ts,tsx}\") - maps to rg --glob",
+            "type": "string"
+          },
+          "head_limit": {
+            "description": "Limit output to first N lines/entries, equivalent to \"| head -N\". Works across all output modes: content (limits output lines), files_with_matches (limits file paths), count (limits count entries). Defaults to 0 (unlimited).",
+            "type": "number"
+          },
+          "multiline": {
+            "description": "Enable multiline mode where . matches newlines and patterns can span lines (rg -U --multiline-dotall). Default: false.",
+            "type": "boolean"
+          },
+          "offset": {
+            "description": "Skip first N lines/entries before applying head_limit, equivalent to \"| tail -n +N | head -N\". Works across all output modes. Defaults to 0.",
+            "type": "number"
+          },
+          "output_mode": {
+            "description": "Output mode: \"content\" shows matching lines (supports -A/-B/-C context, -n line numbers, head_limit), \"files_with_matches\" shows file paths (supports head_limit), \"count\" shows match counts (supports head_limit). Defaults to \"files_with_matches\".",
+            "enum": [
+              "content",
+              "files_with_matches",
+              "count"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "description": "File or directory to search in (rg PATH). Defaults to current working directory.",
+            "type": "string"
+          },
+          "pattern": {
+            "description": "The regular expression pattern to search for in file contents",
+            "type": "string"
+          },
+          "type": {
+            "description": "File type to search (rg --type). Common types: js, py, rust, go, java, etc. More efficient than include for standard file types.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pattern"
+        ],
+        "type": "object"
+      },
+      "name": "Grep"
+    },
+    {
+      "description": "Use this tool when you are in plan mode and have finished writing your plan to the plan file and are ready for user approval.\n\n## How This Tool Works\n- You should have already written your plan to the plan file specified in the plan mode system message\n- This tool does NOT take the plan content as a parameter - it will read the plan from the file you wrote\n- This tool simply signals that you're done planning and ready for the user to review and approve\n- The user will see the contents of your plan file when they review it\n\n## When to Use This Tool\nIMPORTANT: Only use this tool when the task requires planning the implementation steps of a task that requires writing code. For research tasks where you're gathering information, searching files, reading files or in general trying to understand the codebase - do NOT use this tool.\n\n## Before Using This Tool\nEnsure your plan is complete and unambiguous:\n- If you have unresolved questions about requirements or approach, use AskUserQuestion first (in earlier phases)\n- Once your plan is finalized, use THIS tool to request approval\n\n**Important:** Do NOT use AskUserQuestion to ask \"Is this plan okay?\" or \"Should I proceed?\" - that's exactly what THIS tool does. ExitPlanMode inherently requests user approval of your plan.\n\n## Examples\n\n1. Initial task: \"Search for and understand the implementation of vim mode in the codebase\" - Do not use the exit plan mode tool because you are not planning the implementation steps of a task.\n2. Initial task: \"Help me implement yank mode for vim\" - Use the exit plan mode tool after you have finished planning the implementation steps of the task.\n3. Initial task: \"Add a new feature to handle user authentication\" - If unsure about auth method (OAuth, JWT, etc.), use AskUserQuestion first, then use exit plan mode tool after clarifying the approach.\n",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": {},
+        "properties": {
+          "allowedPrompts": {
+            "description": "Prompt-based permissions needed to implement the plan. These describe categories of actions rather than specific commands.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "prompt": {
+                  "description": "Semantic description of the action, e.g. \"run tests\", \"install dependencies\"",
+                  "type": "string"
+                },
+                "tool": {
+                  "description": "The tool this prompt applies to",
+                  "enum": [
+                    "Bash"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "tool",
+                "prompt"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "pushToRemote": {
+            "description": "Whether to push the plan to a remote Claude.ai session",
+            "type": "boolean"
+          },
+          "remoteSessionId": {
+            "description": "The remote session ID if pushed to remote",
+            "type": "string"
+          },
+          "remoteSessionTitle": {
+            "description": "The remote session title if pushed to remote",
+            "type": "string"
+          },
+          "remoteSessionUrl": {
+            "description": "The remote session URL if pushed to remote",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "ExitPlanMode"
+    },
+    {
+      "description": "Reads a file from the local filesystem. You can access any file directly by using this tool.\nAssume this tool is able to read all files on the machine. If the User provides a path to a file assume that path is valid. It is okay to read a file that does not exist; an error will be returned.\n\nUsage:\n- The file_path parameter must be an absolute path, not a relative path\n- By default, it reads up to 2000 lines starting from the beginning of the file\n- You can optionally specify a line offset and limit (especially handy for long files), but it's recommended to read the whole file by not providing these parameters\n- Any lines longer than 2000 characters will be truncated\n- Results are returned using cat -n format, with line numbers starting at 1\n- This tool allows Claude Code to read images (eg PNG, JPG, etc). When reading an image file the contents are presented visually as Claude Code is a multimodal LLM.\n- This tool can read PDF files (.pdf). PDFs are processed page by page, extracting both text and visual content for analysis.\n- This tool can read Jupyter notebooks (.ipynb files) and returns all cells with their outputs, combining code, text, and visualizations.\n- This tool can only read files, not directories. To read a directory, use an ls command via the Bash tool.\n- You can call multiple tools in a single response. It is always better to speculatively read multiple potentially useful files in parallel.\n- You will regularly be asked to read screenshots. If the user provides a path to a screenshot, ALWAYS use this tool to view the file at the path. This tool will work with all temporary file paths.\n- If you read a file that exists but has empty contents you will receive a system reminder warning in place of file contents.",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "file_path": {
+            "description": "The absolute path to the file to read",
+            "type": "string"
+          },
+          "limit": {
+            "description": "The number of lines to read. Only provide if the file is too large to read at once.",
+            "type": "number"
+          },
+          "offset": {
+            "description": "The line number to start reading from. Only provide if the file is too large to read at once",
+            "type": "number"
+          }
+        },
+        "required": [
+          "file_path"
+        ],
+        "type": "object"
+      },
+      "name": "Read"
+    },
+    {
+      "description": "Performs exact string replacements in files. \n\nUsage:\n- You must use your `Read` tool at least once in the conversation before editing. This tool will error if you attempt an edit without reading the file. \n- When editing text from Read tool output, ensure you preserve the exact indentation (tabs/spaces) as it appears AFTER the line number prefix. The line number prefix format is: spaces + line number + tab. Everything after that tab is the actual file content to match. Never include any part of the line number prefix in the old_string or new_string.\n- ALWAYS prefer editing existing files in the codebase. NEVER write new files unless explicitly required.\n- Only use emojis if the user explicitly requests it. Avoid adding emojis to files unless asked.\n- The edit will FAIL if `old_string` is not unique in the file. Either provide a larger string with more surrounding context to make it unique or use `replace_all` to change every instance of `old_string`. \n- Use `replace_all` for replacing and renaming strings across the file. This parameter is useful if you want to rename a variable for instance.",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "file_path": {
+            "description": "The absolute path to the file to modify",
+            "type": "string"
+          },
+          "new_string": {
+            "description": "The text to replace it with (must be different from old_string)",
+            "type": "string"
+          },
+          "old_string": {
+            "description": "The text to replace",
+            "type": "string"
+          },
+          "replace_all": {
+            "default": false,
+            "description": "Replace all occurences of old_string (default false)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "file_path",
+          "old_string",
+          "new_string"
+        ],
+        "type": "object"
+      },
+      "name": "Edit"
+    },
+    {
+      "description": "Writes a file to the local filesystem.\n\nUsage:\n- This tool will overwrite the existing file if there is one at the provided path.\n- If this is an existing file, you MUST use the Read tool first to read the file's contents. This tool will fail if you did not read the file first.\n- ALWAYS prefer editing existing files in the codebase. NEVER write new files unless explicitly required.\n- NEVER proactively create documentation files (*.md) or README files. Only create documentation files if explicitly requested by the User.\n- Only use emojis if the user explicitly requests it. Avoid writing emojis to files unless asked.",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "description": "The content to write to the file",
+            "type": "string"
+          },
+          "file_path": {
+            "description": "The absolute path to the file to write (must be absolute, not relative)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_path",
+          "content"
+        ],
+        "type": "object"
+      },
+      "name": "Write"
+    },
+    {
+      "description": "Completely replaces the contents of a specific cell in a Jupyter notebook (.ipynb file) with new source. Jupyter notebooks are interactive documents that combine code, text, and visualizations, commonly used for data analysis and scientific computing. The notebook_path parameter must be an absolute path, not a relative path. The cell_number is 0-indexed. Use edit_mode=insert to add a new cell at the index specified by cell_number. Use edit_mode=delete to delete the cell at the index specified by cell_number.",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "cell_id": {
+            "description": "The ID of the cell to edit. When inserting a new cell, the new cell will be inserted after the cell with this ID, or at the beginning if not specified.",
+            "type": "string"
+          },
+          "cell_type": {
+            "description": "The type of the cell (code or markdown). If not specified, it defaults to the current cell type. If using edit_mode=insert, this is required.",
+            "enum": [
+              "code",
+              "markdown"
+            ],
+            "type": "string"
+          },
+          "edit_mode": {
+            "description": "The type of edit to make (replace, insert, delete). Defaults to replace.",
+            "enum": [
+              "replace",
+              "insert",
+              "delete"
+            ],
+            "type": "string"
+          },
+          "new_source": {
+            "description": "The new source for the cell",
+            "type": "string"
+          },
+          "notebook_path": {
+            "description": "The absolute path to the Jupyter notebook file to edit (must be absolute, not relative)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "notebook_path",
+          "new_source"
+        ],
+        "type": "object"
+      },
+      "name": "NotebookEdit"
+    },
+    {
+      "description": "IMPORTANT: WebFetch WILL FAIL for authenticated or private URLs. Before using this tool, check if the URL points to an authenticated service (e.g. Google Docs, Confluence, Jira, GitHub). If so, you MUST use ToolSearch first to find a specialized tool that provides authenticated access.\n\n- Fetches content from a specified URL and processes it using an AI model\n- Takes a URL and a prompt as input\n- Fetches the URL content, converts HTML to markdown\n- Processes the content with the prompt using a small, fast model\n- Returns the model's response about the content\n- Use this tool when you need to retrieve and analyze web content\n\nUsage notes:\n  - IMPORTANT: If an MCP-provided web fetch tool is available, prefer using that tool instead of this one, as it may have fewer restrictions.\n  - The URL must be a fully-formed valid URL\n  - HTTP URLs will be automatically upgraded to HTTPS\n  - The prompt should describe what information you want to extract from the page\n  - This tool is read-only and does not modify any files\n  - Results may be summarized if the content is very large\n  - Includes a self-cleaning 15-minute cache for faster responses when repeatedly accessing the same URL\n  - When a URL redirects to a different host, the tool will inform you and provide the redirect URL in a special format. You should then make a new WebFetch request with the redirect URL to fetch the content.\n  - For GitHub URLs, prefer using the gh CLI via Bash instead (e.g., gh pr view, gh issue view, gh api).\n",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "prompt": {
+            "description": "The prompt to run on the fetched content",
+            "type": "string"
+          },
+          "url": {
+            "description": "The URL to fetch content from",
+            "format": "uri",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "prompt"
+        ],
+        "type": "object"
+      },
+      "name": "WebFetch"
+    },
+    {
+      "description": "\n- Allows Claude to search the web and use the results to inform responses\n- Provides up-to-date information for current events and recent data\n- Returns search result information formatted as search result blocks, including links as markdown hyperlinks\n- Use this tool for accessing information beyond Claude's knowledge cutoff\n- Searches are performed automatically within a single API call\n\nCRITICAL REQUIREMENT - You MUST follow this:\n  - After answering the user's question, you MUST include a \"Sources:\" section at the end of your response\n  - In the Sources section, list all relevant URLs from the search results as markdown hyperlinks: [Title](URL)\n  - This is MANDATORY - never skip including sources in your response\n  - Example format:\n\n    [Your answer here]\n\n    Sources:\n    - [Source Title 1](https://example.com/1)\n    - [Source Title 2](https://example.com/2)\n\nUsage notes:\n  - Domain filtering is supported to include or block specific websites\n  - Web search is only available in the US\n\nIMPORTANT - Use the correct year in search queries:\n  - Today's date is 2026-01-27. You MUST use this year when searching for recent information, documentation, or current events.\n  - Example: If the user asks for \"latest React docs\", search for \"React documentation 2026\", NOT \"React documentation 2025\"\n",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "allowed_domains": {
+            "description": "Only include search results from these domains",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "blocked_domains": {
+            "description": "Never include search results from these domains",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "query": {
+            "description": "The search query to use",
+            "minLength": 2,
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "name": "WebSearch"
+    },
+    {
+      "description": "\n- Stops a running background task by its ID\n- Takes a task_id parameter identifying the task to stop\n- Returns a success or failure status\n- Use this tool when you need to terminate a long-running task\n",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "shell_id": {
+            "description": "Deprecated: use task_id instead",
+            "type": "string"
+          },
+          "task_id": {
+            "description": "The ID of the background task to stop",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "TaskStop"
+    },
+    {
+      "description": "Use this tool when you need to ask the user questions during execution. This allows you to:\n1. Gather user preferences or requirements\n2. Clarify ambiguous instructions\n3. Get decisions on implementation choices as you work\n4. Offer choices to the user about what direction to take.\n\nUsage notes:\n- Users will always be able to select \"Other\" to provide custom text input\n- Use multiSelect: true to allow multiple answers to be selected for a question\n- If you recommend a specific option, make that the first option in the list and add \"(Recommended)\" at the end of the label\n\nPlan mode note: In plan mode, use this tool to clarify requirements or choose between approaches BEFORE finalizing your plan. Do NOT use this tool to ask \"Is my plan ready?\" or \"Should I proceed?\" - use ExitPlanMode for plan approval.\n",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "answers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "User answers collected by the permission component",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "metadata": {
+            "additionalProperties": false,
+            "description": "Optional metadata for tracking and analytics purposes. Not displayed to user.",
+            "properties": {
+              "source": {
+                "description": "Optional identifier for the source of this question (e.g., \"remember\" for /remember command). Used for analytics tracking.",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "questions": {
+            "description": "Questions to ask the user (1-4 questions)",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "header": {
+                  "description": "Very short label displayed as a chip/tag (max 12 chars). Examples: \"Auth method\", \"Library\", \"Approach\".",
+                  "type": "string"
+                },
+                "multiSelect": {
+                  "default": false,
+                  "description": "Set to true to allow the user to select multiple options instead of just one. Use when choices are not mutually exclusive.",
+                  "type": "boolean"
+                },
+                "options": {
+                  "description": "The available choices for this question. Must have 2-4 options. Each option should be a distinct, mutually exclusive choice (unless multiSelect is enabled). There should be no 'Other' option, that will be provided automatically.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "description": {
+                        "description": "Explanation of what this option means or what will happen if chosen. Useful for providing context about trade-offs or implications.",
+                        "type": "string"
+                      },
+                      "label": {
+                        "description": "The display text for this option that the user will see and select. Should be concise (1-5 words) and clearly describe the choice.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "label",
+                      "description"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 4,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                "question": {
+                  "description": "The complete question to ask the user. Should be clear, specific, and end with a question mark. Example: \"Which library should we use for date formatting?\" If multiSelect is true, phrase it accordingly, e.g. \"Which features do you want to enable?\"",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "question",
+                "header",
+                "options",
+                "multiSelect"
+              ],
+              "type": "object"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "questions"
+        ],
+        "type": "object"
+      },
+      "name": "AskUserQuestion"
+    },
+    {
+      "description": "Execute a skill within the main conversation\n\nWhen users ask you to perform tasks, check if any of the available skills below can help complete the task more effectively. Skills provide specialized capabilities and domain knowledge.\n\nWhen users ask you to run a \"slash command\" or reference \"/<something>\" (e.g., \"/commit\", \"/review-pr\"), they are referring to a skill. Use this tool to invoke the corresponding skill.\n\nExample:\n  User: \"run /commit\"\n  Assistant: [Calls Skill tool with skill: \"commit\"]\n\nHow to invoke:\n- Use this tool with the skill name and optional arguments\n- Examples:\n  - `skill: \"pdf\"` - invoke the pdf skill\n  - `skill: \"commit\", args: \"-m 'Fix bug'\"` - invoke with arguments\n  - `skill: \"review-pr\", args: \"123\"` - invoke with arguments\n  - `skill: \"ms-office-suite:pdf\"` - invoke using fully qualified name\n\nImportant:\n- When a skill is relevant, you must invoke this tool IMMEDIATELY as your first action\n- NEVER just announce or mention a skill in your text response without actually calling this tool\n- This is a BLOCKING REQUIREMENT: invoke the relevant Skill tool BEFORE generating any other response about the task\n- Skills listed below are available for invocation\n- Do not invoke a skill that is already running\n- Do not use this tool for built-in CLI commands (like /help, /clear, etc.)\n- If you see a <command-name> tag in the current conversation turn (e.g., <command-name>/commit</command-name>), the skill has ALREADY been loaded and its instructions follow in the next message. Do NOT call this tool - just follow the skill instructions directly.\n\nAvailable skills:\n\n",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "args": {
+            "description": "Optional arguments for the skill",
+            "type": "string"
+          },
+          "skill": {
+            "description": "The skill name. E.g., \"commit\", \"review-pr\", or \"pdf\"",
+            "type": "string"
+          }
+        },
+        "required": [
+          "skill"
+        ],
+        "type": "object"
+      },
+      "name": "Skill"
+    },
+    {
+      "description": "Use this tool proactively when you're about to start a non-trivial implementation task. Getting user sign-off on your approach before writing code prevents wasted effort and ensures alignment. This tool transitions you into plan mode where you can explore the codebase and design an implementation approach for user approval.\n\n## When to Use This Tool\n\n**Prefer using EnterPlanMode** for implementation tasks unless they're simple. Use it when ANY of these conditions apply:\n\n1. **New Feature Implementation**: Adding meaningful new functionality\n   - Example: \"Add a logout button\" - where should it go? What should happen on click?\n   - Example: \"Add form validation\" - what rules? What error messages?\n\n2. **Multiple Valid Approaches**: The task can be solved in several different ways\n   - Example: \"Add caching to the API\" - could use Redis, in-memory, file-based, etc.\n   - Example: \"Improve performance\" - many optimization strategies possible\n\n3. **Code Modifications**: Changes that affect existing behavior or structure\n   - Example: \"Update the login flow\" - what exactly should change?\n   - Example: \"Refactor this component\" - what's the target architecture?\n\n4. **Architectural Decisions**: The task requires choosing between patterns or technologies\n   - Example: \"Add real-time updates\" - WebSockets vs SSE vs polling\n   - Example: \"Implement state management\" - Redux vs Context vs custom solution\n\n5. **Multi-File Changes**: The task will likely touch more than 2-3 files\n   - Example: \"Refactor the authentication system\"\n   - Example: \"Add a new API endpoint with tests\"\n\n6. **Unclear Requirements**: You need to explore before understanding the full scope\n   - Example: \"Make the app faster\" - need to profile and identify bottlenecks\n   - Example: \"Fix the bug in checkout\" - need to investigate root cause\n\n7. **User Preferences Matter**: The implementation could reasonably go multiple ways\n   - If you would use AskUserQuestion to clarify the approach, use EnterPlanMode instead\n   - Plan mode lets you explore first, then present options with context\n\n## When NOT to Use This Tool\n\nOnly skip EnterPlanMode for simple tasks:\n- Single-line or few-line fixes (typos, obvious bugs, small tweaks)\n- Adding a single function with clear requirements\n- Tasks where the user has given very specific, detailed instructions\n- Pure research/exploration tasks (use the Task tool with explore agent instead)\n\n## What Happens in Plan Mode\n\nIn plan mode, you'll:\n1. Thoroughly explore the codebase using Glob, Grep, and Read tools\n2. Understand existing patterns and architecture\n3. Design an implementation approach\n4. Present your plan to the user for approval\n5. Use AskUserQuestion if you need to clarify approaches\n6. Exit plan mode with ExitPlanMode when ready to implement\n\n## Examples\n\n### GOOD - Use EnterPlanMode:\nUser: \"Add user authentication to the app\"\n- Requires architectural decisions (session vs JWT, where to store tokens, middleware structure)\n\nUser: \"Optimize the database queries\"\n- Multiple approaches possible, need to profile first, significant impact\n\nUser: \"Implement dark mode\"\n- Architectural decision on theme system, affects many components\n\nUser: \"Add a delete button to the user profile\"\n- Seems simple but involves: where to place it, confirmation dialog, API call, error handling, state updates\n\nUser: \"Update the error handling in the API\"\n- Affects multiple files, user should approve the approach\n\n### BAD - Don't use EnterPlanMode:\nUser: \"Fix the typo in the README\"\n- Straightforward, no planning needed\n\nUser: \"Add a console.log to debug this function\"\n- Simple, obvious implementation\n\nUser: \"What files handle routing?\"\n- Research task, not implementation planning\n\n## Important Notes\n\n- This tool REQUIRES user approval - they must consent to entering plan mode\n- If unsure whether to use it, err on the side of planning - it's better to get alignment upfront than to redo work\n- Users appreciate being consulted before significant changes are made to their codebase\n",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "EnterPlanMode"
+    },
+    {
+      "description": "Use this tool to create a structured task list for your current coding session. This helps you track progress, organize complex tasks, and demonstrate thoroughness to the user.\nIt also helps the user understand the progress of the task and overall progress of their requests.\n\n## When to Use This Tool\n\nUse this tool proactively in these scenarios:\n\n- Complex multi-step tasks - When a task requires 3 or more distinct steps or actions\n- Non-trivial and complex tasks - Tasks that require careful planning or multiple operations\n- Plan mode - When using plan mode, create a task list to track the work\n- User explicitly requests todo list - When the user directly asks you to use the todo list\n- User provides multiple tasks - When users provide a list of things to be done (numbered or comma-separated)\n- After receiving new instructions - Immediately capture user requirements as tasks\n- When you start working on a task - Mark it as in_progress BEFORE beginning work\n- After completing a task - Mark it as completed and add any new follow-up tasks discovered during implementation\n\n## When NOT to Use This Tool\n\nSkip using this tool when:\n- There is only a single, straightforward task\n- The task is trivial and tracking it provides no organizational benefit\n- The task can be completed in less than 3 trivial steps\n- The task is purely conversational or informational\n\nNOTE that you should not use this tool if there is only one trivial task to do. In this case you are better off just doing the task directly.\n\n## Task Fields\n\n- **subject**: A brief, actionable title in imperative form (e.g., \"Fix authentication bug in login flow\")\n- **description**: Detailed description of what needs to be done, including context and acceptance criteria\n- **activeForm**: Present continuous form shown in spinner when task is in_progress (e.g., \"Fixing authentication bug\"). This is displayed to the user while you work on the task.\n\n**IMPORTANT**: Always provide activeForm when creating tasks. The subject should be imperative (\"Run tests\") while activeForm should be present continuous (\"Running tests\"). All tasks are created with status `pending`.\n\n## Tips\n\n- Create tasks with clear, specific subjects that describe the outcome\n- Include enough detail in the description for another agent to understand and complete the task\n- After creating tasks, use TaskUpdate to set up dependencies (blocks/blockedBy) if needed\n- Check TaskList first to avoid creating duplicate tasks\n",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "activeForm": {
+            "description": "Present continuous form shown in spinner when in_progress (e.g., \"Running tests\")",
+            "type": "string"
+          },
+          "description": {
+            "description": "A detailed description of what needs to be done",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": {},
+            "description": "Arbitrary metadata to attach to the task",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "subject": {
+            "description": "A brief title for the task",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "description"
+        ],
+        "type": "object"
+      },
+      "name": "TaskCreate"
+    },
+    {
+      "description": "Use this tool to retrieve a task by its ID from the task list.\n\n## When to Use This Tool\n\n- When you need the full description and context before starting work on a task\n- To understand task dependencies (what it blocks, what blocks it)\n- After being assigned a task, to get complete requirements\n\n## Output\n\nReturns full task details:\n- **subject**: Task title\n- **description**: Detailed requirements and context\n- **status**: 'pending', 'in_progress', or 'completed'\n- **blocks**: Tasks waiting on this one to complete\n- **blockedBy**: Tasks that must complete before this one can start\n\n## Tips\n\n- After fetching a task, verify its blockedBy list is empty before beginning work.\n- Use TaskList to see all tasks in summary form.\n",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "taskId": {
+            "description": "The ID of the task to retrieve",
+            "type": "string"
+          }
+        },
+        "required": [
+          "taskId"
+        ],
+        "type": "object"
+      },
+      "name": "TaskGet"
+    },
+    {
+      "description": "Use this tool to update a task in the task list.\n\n## When to Use This Tool\n\n**Mark tasks as resolved:**\n- When you have completed the work described in a task\n- When a task is no longer needed or has been superseded\n- IMPORTANT: Always mark your assigned tasks as resolved when you finish them\n- After resolving, call TaskList to find your next task\n\n- ONLY mark a task as completed when you have FULLY accomplished it\n- If you encounter errors, blockers, or cannot finish, keep the task as in_progress\n- When blocked, create a new task describing what needs to be resolved\n- Never mark a task as completed if:\n  - Tests are failing\n  - Implementation is partial\n  - You encountered unresolved errors\n  - You couldn't find necessary files or dependencies\n\n**Update task details:**\n- When requirements change or become clearer\n- When establishing dependencies between tasks\n\n## Fields You Can Update\n\n- **status**: The task status (see Status Workflow below)\n- **subject**: Change the task title (imperative form, e.g., \"Run tests\")\n- **description**: Change the task description\n- **activeForm**: Present continuous form shown in spinner when in_progress (e.g., \"Running tests\")\n- **owner**: Change the task owner (agent name)\n- **metadata**: Merge metadata keys into the task (set a key to null to delete it)\n- **addBlocks**: Mark tasks that cannot start until this one completes\n- **addBlockedBy**: Mark tasks that must complete before this one can start\n\n## Status Workflow\n\nStatus progresses: `pending` → `in_progress` → `completed`\n\n## Staleness\n\nMake sure to read a task's latest state using `TaskGet` before updating it.\n\n## Examples\n\nMark task as in progress when starting work:\n```json\n{\"taskId\": \"1\", \"status\": \"in_progress\"}\n```\n\nMark task as completed after finishing work:\n```json\n{\"taskId\": \"1\", \"status\": \"completed\"}\n```\n\nClaim a task by setting owner:\n```json\n{\"taskId\": \"1\", \"owner\": \"my-name\"}\n```\n\nSet up task dependencies:\n```json\n{\"taskId\": \"2\", \"addBlockedBy\": [\"1\"]}\n```\n",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "activeForm": {
+            "description": "Present continuous form shown in spinner when in_progress (e.g., \"Running tests\")",
+            "type": "string"
+          },
+          "addBlockedBy": {
+            "description": "Task IDs that block this task",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "addBlocks": {
+            "description": "Task IDs that this task blocks",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": {
+            "description": "New description for the task",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": {},
+            "description": "Metadata keys to merge into the task. Set a key to null to delete it.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "owner": {
+            "description": "New owner for the task",
+            "type": "string"
+          },
+          "status": {
+            "description": "New status for the task",
+            "enum": [
+              "pending",
+              "in_progress",
+              "completed"
+            ],
+            "type": "string"
+          },
+          "subject": {
+            "description": "New subject for the task",
+            "type": "string"
+          },
+          "taskId": {
+            "description": "The ID of the task to update",
+            "type": "string"
+          }
+        },
+        "required": [
+          "taskId"
+        ],
+        "type": "object"
+      },
+      "name": "TaskUpdate"
+    },
+    {
+      "description": "Use this tool to list all tasks in the task list.\n\n## When to Use This Tool\n\n- To see what tasks are available to work on (status: 'pending', no owner, not blocked)\n- To check overall progress on the project\n- To find tasks that are blocked and need dependencies resolved\n- After completing a task, to check for newly unblocked work or claim the next available task\n\n## Output\n\nReturns a summary of each task:\n- **id**: Task identifier (use with TaskGet, TaskUpdate)\n- **subject**: Brief description of the task\n- **status**: 'pending', 'in_progress', or 'completed'\n- **owner**: Agent ID if assigned, empty if available\n- **blockedBy**: List of open task IDs that must be resolved first (tasks with blockedBy cannot be claimed until dependencies resolve)\n\nUse TaskGet with a specific task ID to view full details including description and comments.\n",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "TaskList"
+    },
+    {
+      "description": "Close the page",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_close"
+    },
+    {
+      "description": "Resize the browser window",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "height": {
+            "description": "Height of the browser window",
+            "type": "number"
+          },
+          "width": {
+            "description": "Width of the browser window",
+            "type": "number"
+          }
+        },
+        "required": [
+          "width",
+          "height"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_resize"
+    },
+    {
+      "description": "Returns all console messages",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "filename": {
+            "description": "Filename to save the console messages to. If not provided, messages are returned as text.",
+            "type": "string"
+          },
+          "level": {
+            "default": "info",
+            "description": "Level of the console messages to return. Each level includes the messages of more severe levels. Defaults to \"info\".",
+            "enum": [
+              "error",
+              "warning",
+              "info",
+              "debug"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "level"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_console_messages"
+    },
+    {
+      "description": "Handle a dialog",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "accept": {
+            "description": "Whether to accept the dialog.",
+            "type": "boolean"
+          },
+          "promptText": {
+            "description": "The text of the prompt in case of a prompt dialog.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "accept"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_handle_dialog"
+    },
+    {
+      "description": "Evaluate JavaScript expression on page or element",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "element": {
+            "description": "Human-readable element description used to obtain permission to interact with the element",
+            "type": "string"
+          },
+          "function": {
+            "description": "() => { /* code */ } or (element) => { /* code */ } when element is provided",
+            "type": "string"
+          },
+          "ref": {
+            "description": "Exact target element reference from the page snapshot",
+            "type": "string"
+          }
+        },
+        "required": [
+          "function"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_evaluate"
+    },
+    {
+      "description": "Upload one or multiple files",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "paths": {
+            "description": "The absolute paths to the files to upload. Can be single file or multiple files. If omitted, file chooser is cancelled.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_file_upload"
+    },
+    {
+      "description": "Fill multiple form fields",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "fields": {
+            "description": "Fields to fill in",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "description": "Human-readable field name",
+                  "type": "string"
+                },
+                "ref": {
+                  "description": "Exact target field reference from the page snapshot",
+                  "type": "string"
+                },
+                "type": {
+                  "description": "Type of the field",
+                  "enum": [
+                    "textbox",
+                    "checkbox",
+                    "radio",
+                    "combobox",
+                    "slider"
+                  ],
+                  "type": "string"
+                },
+                "value": {
+                  "description": "Value to fill in the field. If the field is a checkbox, the value should be `true` or `false`. If the field is a combobox, the value should be the text of the option.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "type",
+                "ref",
+                "value"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "fields"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_fill_form"
+    },
+    {
+      "description": "Install the browser specified in the config. Call this if you get an error about the browser not being installed.",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_install"
+    },
+    {
+      "description": "Press a key on the keyboard",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "description": "Name of the key to press or a character to generate, such as `ArrowLeft` or `a`",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_press_key"
+    },
+    {
+      "description": "Type text into editable element",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "element": {
+            "description": "Human-readable element description used to obtain permission to interact with the element",
+            "type": "string"
+          },
+          "ref": {
+            "description": "Exact target element reference from the page snapshot",
+            "type": "string"
+          },
+          "slowly": {
+            "description": "Whether to type one character at a time. Useful for triggering key handlers in the page. By default entire text is filled in at once.",
+            "type": "boolean"
+          },
+          "submit": {
+            "description": "Whether to submit entered text (press Enter after)",
+            "type": "boolean"
+          },
+          "text": {
+            "description": "Text to type into the element",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref",
+          "text"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_type"
+    },
+    {
+      "description": "Navigate to a URL",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "description": "The URL to navigate to",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_navigate"
+    },
+    {
+      "description": "Go back to the previous page in the history",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_navigate_back"
+    },
+    {
+      "description": "Returns all network requests since loading the page",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "filename": {
+            "description": "Filename to save the network requests to. If not provided, requests are returned as text.",
+            "type": "string"
+          },
+          "includeStatic": {
+            "default": false,
+            "description": "Whether to include successful static resources like images, fonts, scripts, etc. Defaults to false.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "includeStatic"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_network_requests"
+    },
+    {
+      "description": "Run Playwright code snippet",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "A JavaScript function containing Playwright code to execute. It will be invoked with a single argument, page, which you can use for any page interaction. For example: `async (page) => { await page.getByRole('button', { name: 'Submit' }).click(); return await page.title(); }`",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_run_code"
+    },
+    {
+      "description": "Take a screenshot of the current page. You can't perform actions based on the screenshot, use browser_snapshot for actions.",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "element": {
+            "description": "Human-readable element description used to obtain permission to screenshot the element. If not provided, the screenshot will be taken of viewport. If element is provided, ref must be provided too.",
+            "type": "string"
+          },
+          "filename": {
+            "description": "File name to save the screenshot to. Defaults to `page-{timestamp}.{png|jpeg}` if not specified. Prefer relative file names to stay within the output directory.",
+            "type": "string"
+          },
+          "fullPage": {
+            "description": "When true, takes a screenshot of the full scrollable page, instead of the currently visible viewport. Cannot be used with element screenshots.",
+            "type": "boolean"
+          },
+          "ref": {
+            "description": "Exact target element reference from the page snapshot. If not provided, the screenshot will be taken of viewport. If ref is provided, element must be provided too.",
+            "type": "string"
+          },
+          "type": {
+            "default": "png",
+            "description": "Image format for the screenshot. Default is png.",
+            "enum": [
+              "png",
+              "jpeg"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_take_screenshot"
+    },
+    {
+      "description": "Capture accessibility snapshot of the current page, this is better than screenshot",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "filename": {
+            "description": "Save snapshot to markdown file instead of returning it in the response.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_snapshot"
+    },
+    {
+      "description": "Perform click on a web page",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "button": {
+            "description": "Button to click, defaults to left",
+            "enum": [
+              "left",
+              "right",
+              "middle"
+            ],
+            "type": "string"
+          },
+          "doubleClick": {
+            "description": "Whether to perform a double click instead of a single click",
+            "type": "boolean"
+          },
+          "element": {
+            "description": "Human-readable element description used to obtain permission to interact with the element",
+            "type": "string"
+          },
+          "modifiers": {
+            "description": "Modifier keys to press",
+            "items": {
+              "enum": [
+                "Alt",
+                "Control",
+                "ControlOrMeta",
+                "Meta",
+                "Shift"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ref": {
+            "description": "Exact target element reference from the page snapshot",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_click"
+    },
+    {
+      "description": "Perform drag and drop between two elements",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "endElement": {
+            "description": "Human-readable target element description used to obtain the permission to interact with the element",
+            "type": "string"
+          },
+          "endRef": {
+            "description": "Exact target element reference from the page snapshot",
+            "type": "string"
+          },
+          "startElement": {
+            "description": "Human-readable source element description used to obtain the permission to interact with the element",
+            "type": "string"
+          },
+          "startRef": {
+            "description": "Exact source element reference from the page snapshot",
+            "type": "string"
+          }
+        },
+        "required": [
+          "startElement",
+          "startRef",
+          "endElement",
+          "endRef"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_drag"
+    },
+    {
+      "description": "Hover over element on page",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "element": {
+            "description": "Human-readable element description used to obtain permission to interact with the element",
+            "type": "string"
+          },
+          "ref": {
+            "description": "Exact target element reference from the page snapshot",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_hover"
+    },
+    {
+      "description": "Select an option in a dropdown",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "element": {
+            "description": "Human-readable element description used to obtain permission to interact with the element",
+            "type": "string"
+          },
+          "ref": {
+            "description": "Exact target element reference from the page snapshot",
+            "type": "string"
+          },
+          "values": {
+            "description": "Array of values to select in the dropdown. This can be a single value or multiple values.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "ref",
+          "values"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_select_option"
+    },
+    {
+      "description": "List, create, close, or select a browser tab.",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "Operation to perform",
+            "enum": [
+              "list",
+              "new",
+              "close",
+              "select"
+            ],
+            "type": "string"
+          },
+          "index": {
+            "description": "Tab index, used for close/select. If omitted for close, current tab is closed.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_tabs"
+    },
+    {
+      "description": "Wait for text to appear or disappear or a specified time to pass",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "description": "The text to wait for",
+            "type": "string"
+          },
+          "textGone": {
+            "description": "The text to wait for to disappear",
+            "type": "string"
+          },
+          "time": {
+            "description": "The time to wait in seconds",
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "name": "mcp__playwright__browser_wait_for"
+    },
+    {
+      "description": "Get language diagnostics from VS Code",
+      "input_schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "uri": {
+            "description": "Optional file URI to get diagnostics for. If not provided, gets diagnostics for all files.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "mcp__ide__getDiagnostics"
+    },
+    {
+      "description": "Execute python code in the Jupyter kernel for the current notebook file.\n    \n    All code will be executed in the current Jupyter kernel.\n    \n    Avoid declaring variables or modifying the state of the kernel unless the user\n    explicitly asks for it.\n    \n    Any code executed will persist across calls to this tool, unless the kernel\n    has been restarted.",
+      "input_schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "The code to be executed on the kernel.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__ide__executeCode"
+    }
+  ]
+}
